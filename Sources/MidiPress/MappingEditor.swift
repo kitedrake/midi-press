@@ -230,17 +230,20 @@ struct StepsSection: View {
             }
             ForEach($mapping.steps) { $step in
                 StepRow(step: $step, index: mapping.steps.firstIndex { $0.id == step.id } ?? 0, count: mapping.steps.count,
-                        move: { move(step.id, by: $0) }, delete: { delete(step.id) })
+                        move: { move(step.id, by: $0) }, delete: { delete(step.id) },
+                        changeCommand: { pickCommand(replacing: step) })
             }
             .onMove { mapping.steps.move(fromOffsets: $0, toOffset: $1) }
-            HStack(spacing: 8) {
-                Button { add(.shortcut(Shortcut(keyCode: KeyCode.returnKey), times: 1)) } label: { Label("Shortcut", systemImage: "command") }
-                Button { add(.delay(milliseconds: 250)) } label: { Label("Wait", systemImage: "timer") }
-                Button { add(.text("")) } label: { Label("Text", systemImage: "character.cursor.ibeam") }
-                Button { addSwitch() } label: { Label("Switch to App", systemImage: "macwindow") }
-                Spacer()
+            // Titles where they fit; at the narrowest window the buttons keep only their symbols.
+            ViewThatFits(in: .horizontal) {
+                addButtons.labelStyle(.titleAndIcon)
+                addButtons.labelStyle(.iconOnly)
             }
             .buttonStyle(.glass)
+            .sheet(item: pickerRequest) { request in
+                CommandPicker(request: request) { command in finishPicking(request, command) }
+                    .environment(model)
+            }
             NumberField("Pause between steps", value: $mapping.stepPauseMS, range: 0...5000, unit: "ms", step: 10)
         } header: {
             HStack {
@@ -253,8 +256,47 @@ struct StepsSection: View {
         }
     }
 
+    private var addButtons: some View {
+        HStack(spacing: 8) {
+            Button { add(.shortcut(Shortcut(keyCode: KeyCode.returnKey), times: 1)) } label: { Label("Shortcut", systemImage: "command") }
+                .help("Add a shortcut to press")
+            Button { pickCommand(replacing: nil) } label: { Label("Menu Command", systemImage: "filemenu.and.selection") }
+                .help("Add a command from an app's menus, picked by name")
+            Button { add(.delay(milliseconds: 250)) } label: { Label("Wait", systemImage: "timer") }
+                .help("Add a pause")
+            Button { add(.text("")) } label: { Label("Text", systemImage: "character.cursor.ibeam") }
+                .help("Add text to type")
+            Button { addSwitch() } label: { Label("Switch to App", systemImage: "macwindow") }
+                .help("Add a switch to another app")
+            Spacer(minLength: 0)
+        }
+    }
+
     private func add(_ action: Action) {
         mapping.steps.append(Step(action))
+    }
+
+    /// The picker opens on the step's own app, else the mapping's app, else the app picked last time.
+    private func pickCommand(replacing step: Step?) {
+        var current: MenuCommand?
+        if case .menuCommand(let command) = step?.action { current = command }
+        model.commandPicker = CommandPickerRequest(mappingID: id, stepID: step?.id,
+                                                   app: current?.app ?? mapping.target.app ?? model.lastMenuApp, current: current)
+    }
+
+    private var pickerRequest: Binding<CommandPickerRequest?> {
+        Binding(get: { model.commandPicker.flatMap { $0.mappingID == id ? $0 : nil } },
+                set: { model.commandPicker = $0 })
+    }
+
+    private func finishPicking(_ request: CommandPickerRequest, _ command: MenuCommand?) {
+        model.commandPicker = nil
+        guard let command else { return }
+        if let stepID = request.stepID, let index = mapping.steps.firstIndex(where: { $0.id == stepID }) {
+            mapping.steps[index].action = .menuCommand(command)
+        } else {
+            add(.menuCommand(command))
+        }
     }
 
     private func addSwitch() {

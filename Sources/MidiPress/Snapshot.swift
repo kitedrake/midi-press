@@ -13,6 +13,26 @@ enum Demo {
         logic.bundleID: "waveform", finalCut.bundleID: "film", notes.bundleID: "note.text", "com.apple.Safari": "safari",
     ]
 
+    static let trackInPlace = MenuCommand(app: logic, path: ["File", "Bounce", "Track in Place…"])
+
+    /// A made-up menu bar for the command picker's screenshot.
+    static let menus: [String: [MenuItemInfo]] = {
+        func item(_ path: String, _ key: UInt16? = nil, _ modifiers: Modifiers = [.command]) -> MenuItemInfo {
+            MenuItemInfo(path: path.components(separatedBy: " > "), shortcut: key.map { Shortcut(keyCode: $0, modifiers: modifiers) })
+        }
+        return [logic.bundleID: [
+            item("File > New…", 0x2D), item("File > Open…", 0x1F), item("File > Save", 0x01),
+            item("File > Bounce > Project or Section…", 0x0B), item("File > Bounce > Regions in Place…", 0x0B, [.control, .command]),
+            item("File > Bounce > Track in Place…"), item("File > Export > All Tracks as Audio Files…", 0x0E, [.shift, .command]),
+            item("Edit > Undo", 0x06), item("Edit > Redo", 0x06, [.shift, .command]), item("Edit > Split Regions at Playhead", 0x11),
+            item("Edit > Join Regions", 0x26), item("Edit > Select All", 0x00),
+            item("Track > New Tracks…", 0x2D, [.option, .command]), item("Track > Delete Track", 0x33), item("Track > Freeze Track"),
+            item("Navigate > Set Locators by Selection", 0x20), item("Navigate > Go to Beginning", KeyCode.returnKey, []),
+            item("Record > Record", KeyCode.r, []), item("Record > Capture as Recording", KeyCode.r, [.shift]),
+            item("Window > Open Mixer", 0x13), item("Window > Open Event List", 0x1D),
+        ]]
+    }()
+
     static let launchpad = SourceRef(uniqueID: 101, name: "Pad Controller")
     static let faders = SourceRef(uniqueID: 102, name: "Fader Box")
 
@@ -22,6 +42,10 @@ enum Demo {
                     trigger: Trigger(kind: .controlChange, channel: 0, number: 119, value: .exactly(1), source: launchpad),
                     target: Target(app: logic, mode: .bringToFront, returnToPrevious: true),
                     steps: [.shortcut(KeyCode.b, [.control, .command]), .delay(400), .shortcut(KeyCode.returnKey)]),
+            Mapping(name: "Bounce Track in Place",
+                    trigger: Trigger(kind: .noteOn, channel: 9, number: 39, source: launchpad),
+                    target: Target(app: logic, mode: .bringToFront),
+                    steps: [Step(.menuCommand(trackInPlace)), .delay(300), .shortcut(KeyCode.returnKey)]),
             Mapping(name: "Zoom In", trigger: Trigger(kind: .controlChange, number: 20, value: .exactly(1), source: faders),
                     target: Target(app: logic), steps: [.shortcut(KeyCode.rightArrow, [.command])]),
             Mapping(name: "Zoom Out", trigger: Trigger(kind: .controlChange, number: 20, value: .exactly(127), source: faders),
@@ -69,13 +93,18 @@ enum Demo {
 
 /// Development aid: `MIDIPRESS_SNAPSHOT=<folder>` loads the demo setup, saves PNGs of the main states, each as
 /// `<state>-light.png` and `<state>-dark.png`, and quits. Needs Screen Recording permission for the terminal.
+/// `MIDIPRESS_SNAPSHOT_ONLY=<state>,<state>` takes only those states and skips the waits for the others, so a retake
+/// takes seconds.
 enum Snapshot {
     static func runIfRequested(_ model: AppModel) {
-        guard let folder = ProcessInfo.processInfo.environment["MIDIPRESS_SNAPSHOT"].map({ URL(fileURLWithPath: $0, isDirectory: true) })
+        let environment = ProcessInfo.processInfo.environment
+        guard let folder = environment["MIDIPRESS_SNAPSHOT"].map({ URL(fileURLWithPath: $0, isDirectory: true) })
         else { return }
+        let only = environment["MIDIPRESS_SNAPSHOT_ONLY"].map { Set($0.split(separator: ",").map(String.init)) }
         Task { @MainActor in
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             @MainActor func both(_ name: String, window: (@MainActor () -> NSWindow?)? = nil) async {
+                guard only?.contains(name) ?? true else { return }
                 for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
                     NSApp.appearance = NSAppearance(named: appearance)
                     try? await Task.sleep(for: .milliseconds(800))
@@ -90,6 +119,19 @@ enum Snapshot {
 
             if let session = model.setup.mappings.first(where: { $0.name == "Session Note" }) { model.selection = session.id }
             await both("macro")
+
+            if let track = model.setup.mappings.first(where: { $0.name == "Bounce Track in Place" }) {
+                model.selection = track.id
+                await both("command")
+                if only?.contains("command-picker") ?? true {
+                    let regions = MenuCommand(app: Demo.logic, path: ["File", "Bounce", "Regions in Place…"])
+                    model.commandPicker = CommandPickerRequest(mappingID: track.id, app: Demo.logic, current: regions)
+                    try? await Task.sleep(for: .milliseconds(900))
+                    await both("command-picker", window: { mainWindow?.attachedSheet })
+                    model.commandPicker = nil
+                    try? await Task.sleep(for: .milliseconds(500))
+                }
+            }
 
             model.selection = model.setup.mappings[1].id
             model.learning = model.setup.mappings[1].id

@@ -109,6 +109,15 @@ public final class SystemKeyOutput: KeyOutput, @unchecked Sendable {
         usleep(useconds_t(milliseconds) * 1000)
     }
 
+    public func menuCommand(_ path: [String], in app: RunningApp) -> MenuItemInfo? {
+        MenuReader.find(path, pid: app.pid)?.info
+    }
+
+    public func clickMenuCommand(_ path: [String], in app: RunningApp) -> Bool {
+        guard let found = MenuReader.find(path, pid: app.pid) else { return false }
+        return MenuReader.press(found.item)
+    }
+
     // MARK: Helpers
 
     private func waitUntilFront(_ pid: pid_t, until deadline: Date) -> Bool {

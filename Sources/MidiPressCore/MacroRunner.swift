@@ -34,6 +34,10 @@ public protocol KeyOutput: AnyObject {
     /// Opens the app and brings it to the front; nil if it can't be opened.
     func launch(_ app: AppRef) -> RunningApp?
     func sleep(milliseconds: Int)
+    /// The command at `path` in the app's menu bar as it is now, or nil if it isn't there.
+    func menuCommand(_ path: [String], in app: RunningApp) -> MenuItemInfo?
+    /// Clicks the command at `path` in the app's menus, without bringing the app forward; false if it can't.
+    func clickMenuCommand(_ path: [String], in app: RunningApp) -> Bool
 }
 
 public struct RunEvent: Sendable {
@@ -120,7 +124,7 @@ public final class MacroRunner: @unchecked Sendable {
         var pid: pid_t?
         var previous: RunningApp?
         if mapping.target.app == nil, let protectedApp, output.frontmostApp()?.bundleID == protectedApp.bundleID,
-           !mapping.steps.contains(where: \.isActivate) {
+           mapping.steps.contains(where: \.typesIntoFrontApp), !mapping.steps.contains(where: \.isActivate) {
             return .skipped("\(protectedApp.name) is in front; switch to the app the keys are for")
         }
         if let app = mapping.target.app {
@@ -161,6 +165,8 @@ public final class MacroRunner: @unchecked Sendable {
                 if output.frontmostApp()?.pid != running.pid, !output.activate(running) {
                     return .failed("Couldn't bring \(app.name) to the front")
                 }
+            case .menuCommand(let command):
+                if let failure = choose(command, hold: hold, pid: pid) { return .failed(failure) }
             }
             // The pause goes between steps, but an explicit wait takes its place.
             if index < mapping.steps.count - 1, !step.isDelay, !mapping.steps[index + 1].isDelay {
@@ -190,6 +196,25 @@ public final class MacroRunner: @unchecked Sendable {
             held.remove(modifier)
             output.post(.key(code: code, down: false, flags: KeyCatalog.cgFlags(held).rawValue), toProcess: pid)
         }
+    }
+
+    /// Chooses a menu command: presses its shortcut when its app gets this run's keys, otherwise (or when it has
+    /// none) clicks it in the menu, which works while the app stays in the background. The menu is read each time,
+    /// so a shortcut changed in the app is followed; if the command can't be found, the shortcut it had when it was
+    /// picked is pressed. Returns why it failed, or nil.
+    func choose(_ command: MenuCommand, hold: Int, pid: pid_t?) -> String? {
+        guard let app = output.runningApp(bundleID: command.app.bundleID) else { return "\(command.app.name) isn't open" }
+        let getsKeys = pid.map { $0 == app.pid } ?? (output.frontmostApp()?.pid == app.pid)
+        let item = output.menuCommand(command.path, in: app)
+        let shortcut = item != nil ? item?.shortcut : command.shortcut
+        if getsKeys, let shortcut {
+            press(shortcut, hold: hold, pid: pid)
+        } else if item != nil {
+            guard output.clickMenuCommand(command.path, in: app) else { return "Couldn't click \(command.pathText) in \(app.name)" }
+        } else {
+            return "\(command.pathText) isn't in \(app.name)'s menus"
+        }
+        return nil
     }
 
     /// Types characters one by one; line breaks and tabs press Return and Tab.
@@ -231,6 +256,14 @@ extension Step {
     var isActivate: Bool {
         if case .activate = action { return true }
         return false
+    }
+
+    /// Shortcut and text steps type into whichever app is in front (menu commands go to their own app).
+    var typesIntoFrontApp: Bool {
+        switch action {
+        case .shortcut, .text: true
+        case .delay, .activate, .menuCommand: false
+        }
     }
 }
 

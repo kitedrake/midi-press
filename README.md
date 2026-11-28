@@ -23,8 +23,9 @@ sends value 1 of CC 119 bringing Logic forward, pressing ⌃⌘B, waiting 400 ms
   different apps), **Bring it to the front first** (optionally switching back afterwards), or **Send in the
   background** (keys go straight to the app; many apps ignore keys sent this way).
 - **Do**: steps run in order. **Shortcut** (click the field and press the keys, or pick a key and modifiers from
-  the menu beside it; press it up to 99 times), **Wait** (milliseconds), **Text** (typed character by character,
-  whatever the keyboard layout), **Switch to App** (opens it if needed). **Pause between steps** goes after each step
+  the menu beside it; press it up to 99 times), **Menu Command** (pick a command by name from an app's menus; see
+  below), **Wait** (milliseconds), **Text** (typed character by character, whatever the keyboard layout), **Switch to
+  App** (opens it if needed). **Pause between steps** goes after each step
   and between repeats; a Wait step sets that gap itself. **Run Now** (⌘R) tries a mapping; when its keys go to the
   app in front you get three seconds to switch to it.
 - **Mappings › Stop Running Mappings** (⌘., also in the menu bar) stops the running mapping at its next step and
@@ -36,6 +37,22 @@ sends value 1 of CC 119 bringing Logic forward, pressing ⌃⌘B, waiting 400 ms
 - **Settings** (⌘,): open at login, Dock icon, how long each key is held (default 12 ms), which MIDI inputs to
   listen to, the "MidiPress" MIDI port, and the Accessibility permission.
 - **File › Import / Export**: mappings as JSON, to back up or share. Imported mappings are added to the list.
+
+### Menu commands
+
+**Menu Command** lists every command in an app's menu bar, with its shortcut, read from the app while it's open:
+search for "bounce" and pick **File › Bounce › Regions in Place…** instead of remembering ⌃⌘B. When the mapping runs,
+MidiPress reads the menu again and
+
+- presses the command's shortcut while its app gets the keys (it's in front, or the mapping sends to it in the
+  background), so a shortcut you change in the app is followed;
+- clicks the command in the menu when it has no shortcut, or when its app is in the background, without bringing
+  the app forward;
+- presses the shortcut the command had when you picked it if the command can't be found any more (a title that
+  changes, like Show/Hide), and otherwise says in the monitor what's missing.
+
+Titles are matched loosely ("Bounce..." finds "Bounce…"). Reading menus uses the same Accessibility permission as
+pressing keys. Apps that draw their own menus can't be read; use a Shortcut step for those.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mapping-light.png">
@@ -94,7 +111,7 @@ SIGN_IDENTITY="Apple Development: …" ./build.sh
 
 While MidiPress itself is in front, mappings whose keys go to "whichever app is in front" are skipped (the monitor
 says so), so a pad pressed while you edit never types into the editor or fires MidiPress's own shortcuts. Mappings
-that bring their app forward, or start by switching app, still run.
+that bring their app forward, start by switching app, or only choose menu commands in other apps still run.
 
 ## MIDI
 
@@ -122,11 +139,11 @@ focus its window before the keys arrive.
 
 ## Saved setup
 
-Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (schema 1), readable JSON:
+Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (schema 2), readable JSON:
 
 ```json
 {
-  "schema" : 1, "isActive" : true, "keyHoldMS" : 12, "ignoredInputs" : [ ],
+  "schema" : 2, "isActive" : true, "keyHoldMS" : 12, "ignoredInputs" : [ ],
   "mappings" : [ {
     "name" : "Bounce in Place", "isEnabled" : true, "stepPauseMS" : 50,
     "trigger" : { "kind" : "controlChange", "number" : 119, "channel" : 0,
@@ -140,7 +157,10 @@ Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (sch
 }
 ```
 
-(IDs left out here.) A file from a newer MidiPress is shown as far as it can be read and never overwritten; a file
+(IDs left out here.) A Menu Command step is saved as
+`{ "type" : "menuCommand", "command" : { "app" : { … }, "path" : [ "File", "Bounce", "Regions in Place…" ],
+"shortcut" : { … } } }`; `shortcut` is left out when the command had none. Schema 2 added these steps; schema 1 files
+load unchanged and are saved as schema 2. A file from a newer MidiPress is shown as far as it can be read and never overwritten; a file
 that can't be read is moved aside (`setup.unreadable-<date>.json`) and MidiPress starts empty. Exports use the same
 mapping format.
 
@@ -221,8 +241,11 @@ the update feed. A push to `main` that changes the workflow or the script does a
   keys reaching real apps (Logic Pro and others), shortcut recording in the window, and app switching from the
   background need a first run with a controller and the Accessibility permission.
 - Keys sent in the background (to an app that isn't in front) are ignored by many apps.
-- A mapping fires on one message; holding a key down for as long as a pad is held, chords of several controls, and
-  menu items without a shortcut aren't supported yet.
+- A mapping fires on one message; holding a key down for as long as a pad is held and chords of several controls
+  aren't supported yet.
+- Menu commands are read through Accessibility, which apps with their own drawn menus don't offer. Clicking a
+  command of an app in the background works in most apps, but some act only on their front window. Not yet tried
+  against real apps' menus.
 - Shortcuts that macOS keeps for itself (⌘Tab, Spotlight, Mission Control) can't be recorded by pressing them; pick
   them from the key menu instead. Whether macOS lets a synthetic press trigger them is up to macOS.
 - System keys such as volume, brightness and media keys aren't offered.

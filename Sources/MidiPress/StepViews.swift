@@ -3,7 +3,7 @@ import MidiPressCore
 import Observation
 import SwiftUI
 
-/// One step of a mapping: a shortcut, a wait, text to type or an app to switch to.
+/// One step of a mapping: a shortcut, a wait, text to type, an app to switch to or a menu command.
 struct StepRow: View {
     @Environment(AppModel.self) private var model
     @Binding var step: Step
@@ -11,6 +11,8 @@ struct StepRow: View {
     let count: Int
     let move: (Int) -> Void
     let delete: () -> Void
+    /// Opens the command picker for a Menu Command step.
+    var changeCommand: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 10) {
@@ -48,6 +50,7 @@ struct StepRow: View {
         case .delay: "timer"
         case .text: "character.cursor.ibeam"
         case .activate: "macwindow"
+        case .menuCommand: "filemenu.and.selection"
         }
     }
 
@@ -71,6 +74,8 @@ struct StepRow: View {
         case .activate(let app):
             Text("Switch to")
             AppMenu(app: app) { step.action = .activate($0) }
+        case .menuCommand(let command):
+            MenuCommandStepContent(command: command, change: changeCommand)
         }
     }
 }

@@ -10,6 +10,7 @@ final class FakeOutput: KeyOutput, @unchecked Sendable {
         case activate(String)
         case launch(String)
         case sleep(Int)
+        case click(String)
     }
 
     private let lock = NSLock()
@@ -18,6 +19,8 @@ final class FakeOutput: KeyOutput, @unchecked Sendable {
     var front: RunningApp?
     var refusesActivation = false
     var installed: [String: RunningApp] = [:]
+    /// Each app's menu commands, by bundle ID.
+    var menus: [String: [MenuItemInfo]] = [:]
     /// Called on every sleep (lets a test stop a run part-way).
     var onSleep: ((Int) -> Void)?
 
@@ -88,6 +91,16 @@ final class FakeOutput: KeyOutput, @unchecked Sendable {
     func sleep(milliseconds: Int) {
         add(.sleep(milliseconds))
         onSleep?(milliseconds)
+    }
+
+    func menuCommand(_ path: [String], in app: RunningApp) -> MenuItemInfo? {
+        menus[app.bundleID ?? ""]?.first { MenuTitle.matches($0.path, path) }
+    }
+
+    func clickMenuCommand(_ path: [String], in app: RunningApp) -> Bool {
+        guard menuCommand(path, in: app) != nil else { return false }
+        add(.click("\(app.name): \(path.joined(separator: " › "))"))
+        return true
     }
 }
 

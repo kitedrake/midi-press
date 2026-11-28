@@ -124,6 +124,10 @@ final class AppModel {
     var virtualPortError: String?
     /// The "MidiPress" port as an input (offered in each mapping's Input menu), or nil when it's off.
     var virtualPort: SourceRef?
+    /// The open command picker (Menu Command steps), if any.
+    var commandPicker: CommandPickerRequest?
+    /// The app whose menus were read last, offered first next time.
+    var lastMenuApp: AppRef?
     var midiError: String?
 
     @ObservationIgnored let engine = Engine(output: SystemKeyOutput())
@@ -143,6 +147,8 @@ final class AppModel {
     func start() {
         guard !started else { return }
         started = true
+        // Reads the keyboard layout here on the main thread, so menu shortcuts read elsewhere find their keys.
+        _ = KeyCatalog.name(for: KeyCode.a)
         guard !isDemo else { return }
         if let id = Bundle.main.bundleIdentifier { engine.runner.protectedApp = (id, "MidiPress") }
         inbox.deliver = { [weak self] lines, fired, learned in self?.receive(lines, fired: fired, learned: learned) }
@@ -439,7 +445,13 @@ final class AppModel {
         }
         for mapping in setup.mappings {
             if let app = mapping.target.app { add(app) }
-            for step in mapping.steps { if case .activate(let app) = step.action { add(app) } }
+            for step in mapping.steps {
+                switch step.action {
+                case .activate(let app): add(app)
+                case .menuCommand(let command): add(command.app)
+                default: break
+                }
+            }
         }
         if !isDemo {
             let running = NSWorkspace.shared.runningApplications
@@ -454,6 +466,47 @@ final class AppModel {
             Demo.runningApps.forEach(add)
         }
         return apps
+    }
+
+    /// Running apps whose menus can be read (regular apps other than MidiPress), by name.
+    var runningAppChoices: [AppRef] {
+        if isDemo { return Demo.runningApps }
+        return NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+            .compactMap { app -> AppRef? in
+                guard let id = app.bundleIdentifier else { return nil }
+                return AppRef(bundleID: id, name: app.localizedName ?? id)
+            }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Reads an app's menu bar for the command picker (off the main thread: big menus take a moment).
+    func readMenus(of app: AppRef) async -> MenuReadResult {
+        if isDemo { return .commands(Demo.menus[app.bundleID] ?? []) }
+        guard let running = NSRunningApplication.runningApplications(withBundleIdentifier: app.bundleID)
+            .first(where: { !$0.isTerminated }) else { return .notOpen }
+        let pid = running.processIdentifier
+        let result = await Task.detached(priority: .userInitiated) { MenuReader.commands(pid: pid) }.value
+        switch result {
+        case .success(let items):
+            // A path can repeat (window lists, for one): keep the first, the one a run would find.
+            var seen = Set<[String]>()
+            let unique = items.filter { seen.insert($0.path).inserted }
+            return unique.isEmpty ? .unreadable : .commands(unique)
+        case .failure(.notTrusted): return .notTrusted
+        case .failure: return .unreadable
+        }
+    }
+
+    /// Opens an app without bringing it forward (so the picker stays in front), for reading its menus.
+    func openInBackground(_ app: AppRef) async -> Bool {
+        guard !isDemo, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: app.bundleID) else { return false }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        guard let running = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration) else { return false }
+        for _ in 0..<100 where !running.isFinishedLaunching { try? await Task.sleep(for: .milliseconds(100)) }
+        try? await Task.sleep(for: .milliseconds(800))  // apps build their menus while finishing launch
+        return true
     }
 
     func chooseApp() -> AppRef? {

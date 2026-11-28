@@ -37,7 +37,7 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(text.contains("\"type\" : \"shortcut\""))
         XCTAssertTrue(text.contains("\"modifiers\" : [\n") && text.contains("\"control\"") && text.contains("\"command\""))
         XCTAssertTrue(text.contains("\"mode\" : \"bringToFront\""))
-        XCTAssertTrue(text.contains("\"schema\" : 1"))
+        XCTAssertTrue(text.contains("\"schema\" : \(Setup.currentSchema)"))
     }
 
     func testMissingFieldsGetDefaults() throws {
@@ -114,5 +114,6 @@ final class KeyCatalogTests: XCTestCase {
         XCTAssertEqual(Step.delay(250).summary, "Wait 250 ms")
         XCTAssertEqual(Step(.text("A long piece of text to type")).summary, "Type “A long piece of text to…”")
         XCTAssertEqual(Step(.activate(.logic)).summary, "Switch to Logic Pro")
+        XCTAssertEqual(Step(.menuCommand(MenuCommand(app: .logic, path: ["Window", "Open Mixer"]))).summary, "Open Mixer")
     }
 }

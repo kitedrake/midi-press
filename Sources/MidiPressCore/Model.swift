@@ -337,6 +337,25 @@ public struct Target: Codable, Hashable, Sendable {
 
 // MARK: - Steps
 
+/// A command in an app's menu bar, found by its path: `["File", "Bounce", "Regions in Place…"]`.
+public struct MenuCommand: Codable, Hashable, Sendable {
+    public var app: AppRef
+    /// Menu titles from the menu bar down to the command.
+    public var path: [String]
+    /// The command's shortcut when it was picked (nil if it had none). Pressed when the menu can't be found.
+    public var shortcut: Shortcut?
+
+    public init(app: AppRef, path: [String], shortcut: Shortcut? = nil) {
+        self.app = app
+        self.path = path
+        self.shortcut = shortcut
+    }
+
+    public var title: String { path.last ?? "" }
+    /// "File › Bounce › Regions in Place…"
+    public var pathText: String { path.joined(separator: " › ") }
+}
+
 public enum Action: Hashable, Sendable {
     /// Press a key with modifiers, `times` times (with the mapping's pause in between).
     case shortcut(Shortcut, times: Int)
@@ -345,6 +364,8 @@ public enum Action: Hashable, Sendable {
     case text(String)
     /// Bring an app to the front (opening it if it isn't running).
     case activate(AppRef)
+    /// Choose a command from an app's menus: press its shortcut, or click it when it has none.
+    case menuCommand(MenuCommand)
 
     public var kindTitle: String {
         switch self {
@@ -352,6 +373,7 @@ public enum Action: Hashable, Sendable {
         case .delay: "Wait"
         case .text: "Type Text"
         case .activate: "Switch to App"
+        case .menuCommand: "Menu Command"
         }
     }
 }
@@ -371,7 +393,7 @@ public struct Step: Identifiable, Hashable, Sendable, Codable {
 
     public static func delay(_ milliseconds: Int) -> Step { Step(.delay(milliseconds: milliseconds)) }
 
-    enum CodingKeys: String, CodingKey { case id, type, shortcut, times, milliseconds, text, app }
+    enum CodingKeys: String, CodingKey { case id, type, shortcut, times, milliseconds, text, app, command }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -386,6 +408,8 @@ public struct Step: Identifiable, Hashable, Sendable, Codable {
             action = .text(try c.decode(String.self, forKey: .text))
         case "activate":
             action = .activate(try c.decode(AppRef.self, forKey: .app))
+        case "menuCommand":
+            action = .menuCommand(try c.decode(MenuCommand.self, forKey: .command))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown step type “\(other)”")
         }
@@ -408,16 +432,20 @@ public struct Step: Identifiable, Hashable, Sendable, Codable {
         case .activate(let app):
             try c.encode("activate", forKey: .type)
             try c.encode(app, forKey: .app)
+        case .menuCommand(let command):
+            try c.encode("menuCommand", forKey: .type)
+            try c.encode(command, forKey: .command)
         }
     }
 
-    /// "⌃B", "⌘S ×3", "Wait 200 ms", "Type “hello”", "Switch to Logic Pro"
+    /// "⌃B", "⌘S ×3", "Wait 200 ms", "Type “hello”", "Switch to Logic Pro", "Open Mixer"
     public var summary: String {
         switch action {
         case .shortcut(let shortcut, let times): times > 1 ? "\(shortcut.display) ×\(times)" : shortcut.display
         case .delay(let ms): "Wait \(ms) ms"
         case .text(let text): "Type “\(text.count > 24 ? String(text.prefix(23)) + "…" : text)”"
         case .activate(let app): "Switch to \(app.name)"
+        case .menuCommand(let command): command.title
         }
     }
 }
@@ -468,7 +496,8 @@ public struct Mapping: Identifiable, Hashable, Sendable, Codable {
 
 /// Everything MidiPress saves: `setup.json`.
 public struct Setup: Codable, Hashable, Sendable {
-    public static let currentSchema = 1
+    /// 2 added Menu Command steps (`"type": "menuCommand"`); version 1 files read unchanged.
+    public static let currentSchema = 2
 
     public var schema: Int
     /// Mappings fire only while this is on.

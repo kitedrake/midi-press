@@ -27,8 +27,11 @@ public final class Store {
         guard let data = try? Data(contentsOf: fileURL) else { return .missing }
         let schema = (try? JSONDecoder().decode(SchemaOnly.self, from: data))?.schema ?? 1
         do {
-            let setup = try Self.decoder.decode(Setup.self, from: data)
-            return schema > Setup.currentSchema ? .newer(setup, schema: schema) : .loaded(setup)
+            var setup = try Self.decoder.decode(Setup.self, from: data)
+            if schema > Setup.currentSchema { return .newer(setup, schema: schema) }
+            // Older files need no conversion (each version only added things); they're saved as the current one.
+            setup.schema = Setup.currentSchema
+            return .loaded(setup)
         } catch {
             if schema > Setup.currentSchema { return .newer(nil, schema: schema) }
             let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")

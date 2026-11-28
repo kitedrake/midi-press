@@ -72,6 +72,16 @@ final class RecordingOutput: KeyOutput, @unchecked Sendable {
     func activate(_ app: RunningApp) -> Bool { true }
     func launch(_ app: AppRef) -> RunningApp? { nil }
     func sleep(milliseconds: Int) {}
+    var menus: [MenuItemInfo] = []
+    private(set) var clicked: [[String]] = []
+    func menuCommand(_ path: [String], in app: RunningApp) -> MenuItemInfo? {
+        app.pid == front.pid ? menus.first { MenuTitle.matches($0.path, path) } : nil
+    }
+    func clickMenuCommand(_ path: [String], in app: RunningApp) -> Bool {
+        guard menuCommand(path, in: app) != nil else { return false }
+        clicked.append(path)
+        return true
+    }
 }
 
 enum SelfTest {
@@ -119,6 +129,22 @@ enum SelfTest {
         onlyLogic.target = Target(app: AppRef(bundleID: "com.apple.logic10", name: "Logic Pro"), mode: .whenFrontmost)
         check("skips when its app isn't in front",
               MacroRunner(output: RecordingOutput()).run(onlyLogic, keyHoldMS: 5) == .skipped("Logic Pro isn't in front"))
+
+        // Menu commands: the shortcut the menu shows now, or a click when there is none.
+        let menuOutput = RecordingOutput()
+        let frontApp = AppRef(bundleID: menuOutput.front.bundleID ?? "", name: menuOutput.front.name)
+        menuOutput.menus = [MenuItemInfo(path: ["Edit", "Undo"], shortcut: Shortcut(keyCode: KeyCode.z, modifiers: [.command])),
+                            MenuItemInfo(path: ["Edit", "Tidy Up"])]
+        let commands = Mapping(name: "Commands", steps: [Step(.menuCommand(MenuCommand(app: frontApp, path: ["Edit", "Undo"]))),
+                                                         Step(.menuCommand(MenuCommand(app: frontApp, path: ["Edit", "Tidy Up…"])))])
+        let commandOutcome = MacroRunner(output: menuOutput).run(commands, keyHoldMS: 5)
+        var ranCommands = false
+        if case .finished = commandOutcome { ranCommands = true }
+        check("presses a menu command's shortcut, or clicks it when it has none",
+              ranCommands
+                  && menuOutput.events.contains(.key(code: KeyCode.z, down: true, flags: KeyCatalog.cgFlags([.command]).rawValue))
+                  && menuOutput.clicked == [["Edit", "Tidy Up…"]],
+              "\(commandOutcome), \(menuOutput.events), \(menuOutput.clicked)")
 
         // Saving
         let base = folder.map { URL(fileURLWithPath: $0, isDirectory: true) }
