@@ -55,6 +55,11 @@ Titles are matched loosely ("Bounce..." finds "Bounce…"). Reading menus uses t
 pressing keys. Apps that draw their own menus can't be read; use a Shortcut step for those.
 
 <picture>
+  <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/command-picker-light.png">
+  <img src="docs/screenshots/command-picker-dark.png" alt="Choosing a command from Logic Pro's menus" width="60%">
+</picture>
+
+<picture>
   <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/mapping-light.png">
   <img src="docs/screenshots/mapping-dark.png" alt="MidiPress with a pad mapped to a Logic Pro macro">
 </picture>
