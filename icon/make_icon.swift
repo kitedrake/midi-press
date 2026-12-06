@@ -1,103 +1,148 @@
-// Draws the MidiPress app icon (1024×1024 PNG): a pad pressing a keycap with ⌘ on it, on a charcoal tile.
-// Run by icon/make-icns.sh.
-import AppKit
+// Draws the MidiPress app icon as an Icon Composer document with a light and a dark version (icon/AppIcon.icon): a
+// key with the Command sign being pressed. Run by icon/make-icns.sh, which compiles it.
+import CoreGraphics
+import Foundation
+import ImageIO
+import UniformTypeIdentifiers
 
-let size: CGFloat = 1024
-let out = CommandLine.arguments[1]
-guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size), pixelsHigh: Int(size), bitsPerSample: 8,
-                                 samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
-      let context = NSGraphicsContext(bitmapImageRep: rep) else { fatalError("no context") }
-NSGraphicsContext.current = context
-let cg = context.cgContext
-let space = CGColorSpaceCreateDeviceRGB()
+let document = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
 
 // MARK: Family style
-// The sibling apps' icon scripts share this part word for word: a solid colour tile shaded slightly lighter at the
-// top and one bold cream symbol with a gold accent. Only `tile` and the symbol differ between apps. Change all of them
-// together.
+// The sibling apps' icon scripts share this part word for word: a plain tile, white in light mode and near-black in
+// dark mode, with one symbol drawn in outlines (ink, or off-white in dark mode) and only its inner shapes filled in the
+// app's colour. Only `accent` and the symbol differ between apps. Change all of them together.
+//
+// The output is an Icon Composer document: icon.json says which layer goes in which mode, and each layer is a
+// 1024-pixel PNG of the whole tile (macOS cuts the rounded square out and adds the margin). actool compiles it.
 
-func rgb(_ hex: UInt32, alpha: CGFloat = 1) -> CGColor {
-    CGColor(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
-            blue: CGFloat(hex & 0xff) / 255, alpha: alpha)
+func rgb(_ hex: UInt32) -> CGColor {
+    CGColor(srgbRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255,
+            blue: CGFloat(hex & 0xff) / 255, alpha: 1)
 }
-/// `hex` moved `amount` of the way towards white (positive) or black (negative).
-func shade(_ hex: UInt32, _ amount: CGFloat) -> CGColor {
-    let c = rgb(hex).components!
-    let target: CGFloat = amount > 0 ? 1 : 0
-    let t = abs(amount)
-    return CGColor(red: c[0] + (target - c[0]) * t, green: c[1] + (target - c[1]) * t, blue: c[2] + (target - c[2]) * t, alpha: 1)
+let white = rgb(0xffffff)
+let inkLight = rgb(0x0b0b0c)  // outlines on the white tile
+let inkDark = rgb(0xf4f4f2)  // outlines on the dark tile
+let line: CGFloat = 6  // outline width, in symbol units
+
+/// Draws one layer into `Assets/<name>`. `body` works in symbol units: a 100 × 100 grid with y running down, shown at
+/// 78 % of the tile's width and centred on it.
+func layer(_ name: String, _ body: (CGContext) -> Void) {
+    let pixels = 1024
+    let cg = CGContext(data: nil, width: pixels, height: pixels, bitsPerComponent: 8, bytesPerRow: 0,
+                       space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+    cg.translateBy(x: 0, y: CGFloat(pixels)); cg.scaleBy(x: 1, y: -1)
+    cg.translateBy(x: CGFloat(pixels) / 2, y: CGFloat(pixels) / 2)
+    cg.scaleBy(x: CGFloat(pixels) / 100 * 0.78, y: CGFloat(pixels) / 100 * 0.78)
+    cg.translateBy(x: -50, y: -50)
+    cg.setLineWidth(line); cg.setLineCap(.round); cg.setLineJoin(.round)
+    body(cg)
+    let url = document.appendingPathComponent("Assets/\(name)")
+    let destination = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(destination, cg.makeImage()!, nil)
+    guard CGImageDestinationFinalize(destination) else { fatalError("could not write \(url.path)") }
 }
-let cream = rgb(0xf6f0e4)
-let gold = rgb(0xe2b552)
-let tile: UInt32 = 0x2a2724  // charcoal
 
-// The tile, on the macOS icon grid: inset from the canvas, with rounded corners and a drop shadow.
-let inset: CGFloat = 100
-let shape = CGPath(roundedRect: CGRect(x: inset, y: inset, width: size - 2 * inset, height: size - 2 * inset),
-                   cornerWidth: 185, cornerHeight: 185, transform: nil)
-cg.saveGState()
-cg.setShadow(offset: CGSize(width: 0, height: -12), blur: 28, color: CGColor(gray: 0, alpha: 0.35))
-cg.addPath(shape); cg.setFillColor(rgb(tile)); cg.fillPath()
-cg.restoreGState()
-cg.saveGState()
-cg.addPath(shape); cg.clip()
-let tileShade = CGGradient(colorsSpace: space, colors: [shade(tile, 0.10), rgb(tile), shade(tile, -0.10)] as CFArray,
-                           locations: [0, 0.5, 1])!
-cg.drawLinearGradient(tileShade, start: CGPoint(x: 0, y: size - inset), end: CGPoint(x: 0, y: inset), options: [])
-cg.restoreGState()
+func roundedRect(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat) -> CGPath {
+    CGPath(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerWidth: r, cornerHeight: r, transform: nil)
+}
+func circle(_ x: CGFloat, _ y: CGFloat, _ r: CGFloat) -> CGPath {
+    CGPath(ellipseIn: CGRect(x: x - r, y: y - r, width: 2 * r, height: 2 * r), transform: nil)
+}
+/// A point on a circle; angles are in degrees and run clockwise from three o'clock, as on screen.
+func onCircle(_ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, _ degrees: CGFloat) -> CGPoint {
+    CGPoint(x: cx + r * cos(degrees * .pi / 180), y: cy + r * sin(degrees * .pi / 180))
+}
+/// Adds an arc from `from` degrees, turning `sweep` degrees (positive is clockwise on screen).
+func addArc(_ path: CGMutablePath, _ cx: CGFloat, _ cy: CGFloat, _ r: CGFloat, from: CGFloat, sweep: CGFloat,
+            move: Bool = true) {
+    let steps = max(2, Int(abs(sweep)))
+    for i in 0...steps {
+        let point = onCircle(cx, cy, r, from + sweep * CGFloat(i) / CGFloat(steps))
+        if i == 0 && move { path.move(to: point) } else { path.addLine(to: point) }
+    }
+}
+func lines(_ points: [CGFloat]...) -> CGPath {
+    let path = CGMutablePath()
+    for run in points {
+        path.move(to: CGPoint(x: run[0], y: run[1]))
+        for i in stride(from: 2, to: run.count, by: 2) { path.addLine(to: CGPoint(x: run[i], y: run[i + 1])) }
+    }
+    return path
+}
+func fill(_ cg: CGContext, _ path: CGPath, _ colour: CGColor) { cg.addPath(path); cg.setFillColor(colour); cg.fillPath() }
+func stroke(_ cg: CGContext, _ path: CGPath, _ colour: CGColor, width: CGFloat = line) {
+    cg.addPath(path); cg.setStrokeColor(colour); cg.setLineWidth(width); cg.strokePath()
+}
+/// Makes `path` transparent again, so the layer below (or the tile) shows through.
+func clear(_ cg: CGContext, _ path: CGPath) {
+    cg.saveGState(); cg.setBlendMode(.clear); cg.addPath(path); cg.fillPath(); cg.restoreGState()
+}
 
-/// Draws `body` with a soft shadow under it, so the symbol sits just above the tile.
-func raised(_ body: () -> Void) {
-    cg.saveGState()
-    cg.setShadow(offset: CGSize(width: 0, height: -8), blur: 18, color: CGColor(gray: 0, alpha: 0.18))
-    cg.beginTransparencyLayer(auxiliaryInfo: nil)
-    body()
-    cg.endTransparencyLayer()
-    cg.restoreGState()
+/// Writes the document: the tile in both modes, the colour layer, then the outline layer, which has a version for
+/// each mode. No glass, shine or shadow: the icon stays flat.
+func writeIcon(colour: (CGContext) -> Void, outlines: (CGContext, CGColor) -> Void) {
+    try? FileManager.default.removeItem(at: document)
+    try! FileManager.default.createDirectory(at: document.appendingPathComponent("Assets"), withIntermediateDirectories: true)
+    layer("colour.png", colour)
+    layer("outlines-light.png") { outlines($0, inkLight) }
+    layer("outlines-dark.png") { outlines($0, inkDark) }
+    let json = """
+    {
+      "fill-specializations" : [
+        { "value" : { "solid" : "srgb:1.00000,1.00000,1.00000,1.00000" } },
+        { "appearance" : "dark", "value" : { "solid" : "srgb:0.07059,0.07059,0.07843,1.00000" } }
+      ],
+      "groups" : [
+        {
+          "layers" : [
+            { "glass" : false, "image-name" : "colour.png", "name" : "colour" },
+            { "glass" : false, "image-name-specializations" : [
+                { "value" : "outlines-light.png" }, { "appearance" : "dark", "value" : "outlines-dark.png" }
+              ], "name" : "outlines" }
+          ],
+          "shadow" : { "kind" : "none", "opacity" : 0.5 },
+          "specular" : false,
+          "translucency" : { "enabled" : false, "value" : 0.5 }
+        }
+      ],
+      "supported-platforms" : { "squares" : [ "macOS" ] }
+    }
+
+    """
+    try! json.write(to: document.appendingPathComponent("icon.json"), atomically: true, encoding: .utf8)
 }
 
 // MARK: Symbol
+let accent = rgb(0x078a62)  // emerald
 
-// A pad pressing down on a keycap with ⌘ on it; gold lines on both sides show the press.
-
-let edge = CGColor(red: 0.85, green: 0.81, blue: 0.74, alpha: 1)  // the cream's shaded side
-
-raised {
-    // The pad: a rounded square with a shaded lower edge.
-    let pad = CGRect(x: 397, y: 626, width: 230, height: 190)
-    cg.addPath(CGPath(roundedRect: pad, cornerWidth: 44, cornerHeight: 44, transform: nil))
-    cg.setFillColor(edge); cg.fillPath()
-    cg.addPath(CGPath(roundedRect: CGRect(x: pad.minX, y: pad.minY + 22, width: pad.width, height: pad.height - 22),
-                      cornerWidth: 44, cornerHeight: 44, transform: nil))
-    cg.setFillColor(cream); cg.fillPath()
-
-    // The keycap, seen from the front and a little above: a rounded base whose shaded sides show most at the front,
-    // and the flat top set into it.
-    let base = CGRect(x: 324, y: 204, width: 376, height: 336)
-    cg.addPath(CGPath(roundedRect: base, cornerWidth: 70, cornerHeight: 70, transform: nil))
-    cg.setFillColor(edge); cg.fillPath()
-    let top = CGRect(x: 364, y: 286, width: 296, height: 234)
-    cg.addPath(CGPath(roundedRect: top, cornerWidth: 48, cornerHeight: 48, transform: nil))
-    cg.setFillColor(cream); cg.fillPath()
-    let symbol = NSAttributedString(string: "⌘", attributes: [
-        .font: NSFont.systemFont(ofSize: 150, weight: .bold),
-        .foregroundColor: NSColor(cgColor: rgb(tile))!,
-    ])
-    let bounds = symbol.size()
-    symbol.draw(at: CGPoint(x: size / 2 - bounds.width / 2, y: top.midY - bounds.height / 2))
-
-    // Press lines: three on each side of the pad's lower edge, fanning out over the key.
-    cg.setStrokeColor(gold); cg.setLineWidth(22); cg.setLineCap(.round)
-    for side: CGFloat in [-1, 1] {
-        for (from, to) in [((150, 692), (196, 724)), ((156, 646), (216, 646)), ((150, 600), (196, 568))]
-            as [((CGFloat, CGFloat), (CGFloat, CGFloat))] {
-            cg.move(to: CGPoint(x: size / 2 + side * from.0, y: from.1))
-            cg.addLine(to: CGPoint(x: size / 2 + side * to.0, y: to.1))
+// A key being pressed (three short lines above it), with the Command sign on its top: MIDI notes as keystrokes.
+let key = roundedRect(27, 37, 46, 46, 10)
+/// The ⌘ sign: a small square with a loop at each corner.
+let command: CGPath = {
+    let cx: CGFloat = 50, cy: CGFloat = 60, s: CGFloat = 5.2, r: CGFloat = 4.4
+    let path = CGMutablePath()
+    path.addRect(CGRect(x: cx - s, y: cy - s, width: 2 * s, height: 2 * s))
+    for sx: CGFloat in [-1, 1] {
+        for sy: CGFloat in [-1, 1] {
+            // Each loop leaves the square's corner along one side, goes three quarters of the way round a circle
+            // just outside the corner, and comes back along the other side.
+            let corner = CGPoint(x: cx + sx * s, y: cy + sy * s)
+            let centre = CGPoint(x: cx + sx * (s + r), y: cy + sy * (s + r))
+            let from = atan2(CGFloat(0), -sx) * 180 / .pi, to = atan2(-sy, CGFloat(0)) * 180 / .pi
+            var short = (to - from).truncatingRemainder(dividingBy: 360)
+            if short > 180 { short -= 360 } else if short <= -180 { short += 360 }
+            path.move(to: corner)
+            addArc(path, centre.x, centre.y, r, from: from, sweep: short > 0 ? short - 360 : short + 360, move: false)
+            path.addLine(to: corner)
         }
     }
-    cg.strokePath()
-}
+    return path
+}()
 
-NSGraphicsContext.current = nil
-guard let png = rep.representation(using: .png, properties: [:]) else { fatalError("no png") }
-try! png.write(to: URL(fileURLWithPath: out))
+writeIcon(colour: { cg in
+    fill(cg, key, accent)
+    stroke(cg, command, white, width: line * 0.55)
+}, outlines: { cg, ink in
+    stroke(cg, key, ink)
+    stroke(cg, lines([50, 13, 50, 23], [30, 18, 35.5, 26], [70, 18, 64.5, 26]), ink)
+})
