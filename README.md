@@ -177,8 +177,8 @@ open build/MidiPress.app
 ```
 
 Requires macOS 26 (Liquid Glass) and Xcode 26 or newer; the scripts use Xcode's toolchain. The icon is drawn by
-`icon/make_icon.swift` as an Icon Composer document with a light and a dark version (`icon/AppIcon.icon`);
-`icon/make-icns.sh` rebuilds it and compiles it into `Resources/Assets.car`.
+`icon/make_icon.swift` as an Icon Composer document, a near-black tile in light and dark mode alike
+(`icon/AppIcon.icon`); `icon/make-icns.sh` rebuilds it and compiles it into `Resources/Assets.car`.
 
 Command line (same engine, no window):
 
