@@ -72,6 +72,36 @@ final class StoreTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: store.fileURL.path))
     }
 
+    func testAFileThatCannotBeOpenedIsNotTakenForAMissingOne() throws {
+        let store = Store(folder: folder)
+        XCTAssertTrue(store.load().allowsSaving, "no file yet: nothing to lose")
+        try store.save(Self.sample)
+        XCTAssertTrue(store.load().allowsSaving)
+        func setPermissions(_ mode: Int, _ url: URL) throws {
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+        }
+        try setPermissions(0o000, store.fileURL)
+        let result = store.load()
+        guard case .unavailable = result else { return XCTFail("\(result)") }
+        XCTAssertFalse(result.allowsSaving)
+        // The file is untouched, and loads again once it can be opened.
+        try setPermissions(0o600, store.fileURL)
+        guard case .loaded(let loaded) = store.load() else { return XCTFail("should load") }
+        XCTAssertEqual(loaded, Self.sample)
+    }
+
+    func testAnUnreadableFileThatCannotBeMovedAsideIsNotSavedOver() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let store = Store(folder: folder)
+        try Data("not json".utf8).write(to: store.fileURL)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path) }
+        let result = store.load()
+        guard case .unreadable(nil, _) = result else { return XCTFail("\(result)") }
+        XCTAssertFalse(result.allowsSaving)
+        XCTAssertEqual(try String(contentsOf: store.fileURL, encoding: .utf8), "not json")
+    }
+
     func testImportedMappingsGetNewIDs() throws {
         let data = try MappingFile(mappings: Self.sample.mappings).encoded()
         let imported = try MappingFile.contents(from: data).mappings

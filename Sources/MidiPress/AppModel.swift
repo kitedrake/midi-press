@@ -133,7 +133,7 @@ final class AppModel {
     var namingSet: SetNaming?
     var deletingSet: MappingSet?
     var isDemo = false
-    /// False when setup.json came from a newer MidiPress: it is never overwritten.
+    /// False when setup.json came from a newer MidiPress or couldn't be opened: it is never overwritten.
     var canSave = true
     var virtualPortError: String?
     /// The "MidiPress" port as an input (offered in each mapping's Input menu), or nil when it's off.
@@ -186,20 +186,25 @@ final class AppModel {
     }
 
     private func loadSaved() {
-        switch store.load() {
+        let result = store.load()
+        canSave = result.allowsSaving
+        switch result {
         case .missing:
             setup = Setup()
         case .loaded(let loaded):
             setup = loaded
         case .newer(let loaded, let schema):
             setup = loaded ?? Setup()
-            canSave = false
             alert = "Your mappings were saved by a newer version of MidiPress (format \(schema)). They're shown as far as this version can read them, and changes won't be saved. Update MidiPress to edit them."
         case .unreadable(let aside, let error):
             setup = Setup()
             alert = "MidiPress couldn't read its saved mappings, so it started empty. "
-                + (aside.map { "The file was kept as \($0.lastPathComponent) in \($0.deletingLastPathComponent().path)." } ?? "")
+                + (aside.map { "The file was kept as \($0.lastPathComponent) in \($0.deletingLastPathComponent().path)." }
+                    ?? "The file is still there, and changes won't be saved over it.")
                 + "\n\n\(error)"
+        case .unavailable(let error):
+            setup = Setup()
+            alert = "MidiPress couldn't open its saved mappings, so it started empty. The file is still there, and changes won't be saved over it. Quit MidiPress and open it again.\n\n\(error)"
         }
         selection = listedMappings.first
     }

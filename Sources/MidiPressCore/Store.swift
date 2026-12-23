@@ -9,6 +9,17 @@ public final class Store {
         case newer(Setup?, schema: Int)
         /// Couldn't be read; the file was moved aside (to `movedTo`) so nothing is lost.
         case unreadable(movedTo: URL?, error: String)
+        /// The file is there but can't be opened (permissions, a disk error). It's left as it is.
+        case unavailable(error: String)
+
+        /// Whether saving can't destroy anything: not over a newer file, nor over one that's still there unread.
+        public var allowsSaving: Bool {
+            switch self {
+            case .missing, .loaded: true
+            case .unreadable(let aside, _): aside != nil
+            case .newer, .unavailable: false
+            }
+        }
     }
 
     public let folder: URL
@@ -24,7 +35,14 @@ public final class Store {
     }
 
     public func load() -> LoadResult {
-        guard let data = try? Data(contentsOf: fileURL) else { return .missing }
+        let data: Data
+        do {
+            data = try Data(contentsOf: fileURL)
+        } catch CocoaError.fileReadNoSuchFile {
+            return .missing
+        } catch {
+            return .unavailable(error: error.localizedDescription)
+        }
         let schema = (try? JSONDecoder().decode(SchemaOnly.self, from: data))?.schema ?? 1
         do {
             var setup = try Self.decoder.decode(Setup.self, from: data)

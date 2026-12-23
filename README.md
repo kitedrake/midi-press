@@ -185,7 +185,8 @@ Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (sch
 "shortcut" : { … } } }`; `shortcut` is left out when the command had none. Schema 2 added these steps and schema 3 the
 sets; older files load unchanged and are saved as schema 3. A file from a newer MidiPress is shown as far as it can be
 read and never overwritten; a file that can't be read is moved aside (`setup.unreadable-<date>.json`) and MidiPress
-starts empty. Exports use the same mapping format.
+starts empty. If the file can't be opened at all, MidiPress starts empty too and never saves over it. Exports use the
+same mapping format.
 
 ## Build and run
 
