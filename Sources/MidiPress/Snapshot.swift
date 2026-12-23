@@ -110,7 +110,8 @@ enum Snapshot {
                 guard only?.contains(name) ?? true else { return }
                 for (appearance, suffix) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
                     NSApp.appearance = NSAppearance(named: appearance)
-                    try? await Task.sleep(for: .milliseconds(800))
+                    // The toolbar's and buttons' glass fades to the new appearance; sooner, shots catch it half-way.
+                    try? await Task.sleep(for: .milliseconds(2200))
                     if let window = window?() ?? mainWindow { capture(window, folder, "\(name)-\(suffix)") }
                 }
             }
@@ -118,9 +119,17 @@ enum Snapshot {
             mainWindow?.makeKeyAndOrderFront(nil)
             resize(1180, 800)
             try? await Task.sleep(for: .seconds(1))
-            await both("mapping")  // Bounce in Place: When, Where, Do
+            // The toolbar misses the first change of appearance after launch: get it over with before the first shot.
+            for name in [NSAppearance.Name.aqua, .darkAqua] {
+                NSApp.appearance = NSAppearance(named: name)
+                try? await Task.sleep(for: .milliseconds(700))
+            }
+            mainWindow?.makeFirstResponder(nil)  // the name field takes the focus when the window opens
+            await both("mapping")  // Bounce in Place: its set, When, Where
 
             if let session = model.setup.mappings.first(where: { $0.name == "Session Note" }) { model.selection = session.id }
+            try? await Task.sleep(for: .milliseconds(500))
+            scrollEditorToEnd()  // Do: the steps, and adding another
             await both("macro")
 
             if let track = model.setup.mappings.first(where: { $0.name == "Bounce Track in Place" }) {
@@ -193,6 +202,13 @@ enum Snapshot {
         frame.origin.y += frame.height - height
         frame.size = NSSize(width: width, height: height)
         window.setFrame(frame, display: true)
+    }
+
+    @MainActor static func scrollEditorToEnd() {
+        func scrollViews(_ view: NSView) -> [NSScrollView] { ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap(scrollViews) }
+        guard let content = mainWindow?.contentView,
+              let form = scrollViews(content).max(by: { $0.frame.width < $1.frame.width })?.documentView else { return }
+        form.scroll(NSPoint(x: 0, y: form.isFlipped ? form.bounds.height : 0))
     }
 
     @MainActor static var mainWindow: NSWindow? {
