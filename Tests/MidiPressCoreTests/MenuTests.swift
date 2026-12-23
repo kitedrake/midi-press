@@ -110,7 +110,7 @@ final class MenuCommandFileTests: XCTestCase {
         let setup = Setup(mappings: [Mapping(name: "Track", steps: [Step(.menuCommand(command)), Step(.menuCommand(MenuCommand(app: .logic, path: ["Window", "Open Mixer"])))])])
         let data = try JSONEncoder().encode(setup)
         let json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        XCTAssertEqual(json["schema"] as? Int, 2)
+        XCTAssertEqual(json["schema"] as? Int, Setup.currentSchema)
         let steps = try XCTUnwrap(((json["mappings"] as? [[String: Any]])?.first?["steps"]) as? [[String: Any]])
         XCTAssertEqual(steps[0]["type"] as? String, "menuCommand")
         let saved = try XCTUnwrap(steps[0]["command"] as? [String: Any])

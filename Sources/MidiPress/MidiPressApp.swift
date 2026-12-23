@@ -35,15 +35,21 @@ struct MidiPressApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Mapping") { model.addMapping() }
                     .keyboardShortcut("n")
+                Button("New Set…") { model.newSet() }
+                    .keyboardShortcut("n", modifiers: [.command, .shift])
                 Button("Duplicate Mapping") { if let id = model.selection { model.duplicate(id) } }
                     .keyboardShortcut("d")
                     .disabled(model.selection == nil)
                 Divider()
-                Button("Import Mappings…") { model.importMappings() }
+                Button("Import Mappings or Sets…") { model.importMappings() }
                 Button("Export All Mappings…") { model.exportMappings() }
                     .disabled(model.setup.mappings.isEmpty)
                 Button("Export Selected Mapping…") { if let id = model.selection { model.exportMappings([id]) } }
                     .disabled(model.selection == nil)
+                Menu("Export Set") {
+                    ForEach(model.setup.sets) { set in Button("\(set.name)…") { model.exportSet(set) } }
+                }
+                .disabled(model.setup.sets.isEmpty)
             }
             CommandGroup(after: .pasteboard) {
                 // No ⌘⌫: in a text field it clears the line, and here it would delete the whole mapping.
@@ -53,6 +59,8 @@ struct MidiPressApp: App {
             CommandMenu("Mappings") {
                 Toggle("Mappings Active", isOn: Binding(get: { model.setup.isActive }, set: { model.setup.isActive = $0 }))
                     .keyboardShortcut("a", modifiers: [.command, .shift])
+                Menu("Sets") { SetToggles().environment(model) }
+                    .disabled(model.setup.sets.isEmpty)
                 Divider()
                 Button(model.learning == nil ? "Learn Trigger" : "Stop Learning") {
                     if model.learning != nil { model.stopLearning() } else if let id = model.selection { model.startLearning(id) }
@@ -127,7 +135,12 @@ struct MenuBarContent: View {
 
     var body: some View {
         Toggle("Mappings Active", isOn: Binding(get: { model.setup.isActive }, set: { model.setup.isActive = $0 }))
-        Text("\(model.setup.mappings.filter(\.isEnabled).count) mappings · \(model.listenedSourceCount) MIDI inputs")
+        Text("\(model.setup.effectiveMappings.filter(\.isEnabled).count) mappings on · \(model.listenedSourceCount) MIDI inputs")
+        if !model.setup.sets.isEmpty {
+            Divider()
+            Text("Sets")
+            SetToggles()
+        }
         if !model.isTrusted {
             Divider()
             Text("MidiPress can't press keys yet")

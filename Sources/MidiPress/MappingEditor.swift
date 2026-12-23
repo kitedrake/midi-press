@@ -11,7 +11,12 @@ struct MappingEditor: View {
             Form {
                 Section {
                     TextField("Name", text: mapping.name, prompt: Text("What it does, e.g. Bounce in Place"))
+                    SetPicker(id: id, setID: mapping.setID)
                     Toggle("Enabled", isOn: mapping.isEnabled)
+                } footer: {
+                    if let set = model.setup.set(mapping.wrappedValue.setID), !set.isEnabled {
+                        Text("The set “\(set.name)” is off, so this mapping doesn't fire. Turn the set on in the sidebar.")
+                    }
                 }
                 TriggerSection(id: id, trigger: mapping.trigger)
                 TargetSection(target: mapping.target)
@@ -19,6 +24,37 @@ struct MappingEditor: View {
             }
             .formStyle(.grouped)
         }
+    }
+}
+
+/// The set a mapping is in, with a way to make one.
+struct SetPicker: View {
+    @Environment(AppModel.self) private var model
+    let id: UUID
+    @Binding var setID: UUID?
+
+    private enum Choice: Hashable {
+        case none, new
+        case set(UUID)
+    }
+
+    var body: some View {
+        Picker("Set", selection: Binding(
+            get: { setID.map(Choice.set) ?? .none },
+            set: { choice in
+                switch choice {
+                case .none: setID = nil
+                case .set(let chosen): setID = chosen
+                case .new: model.newSet(with: id)
+                }
+            })) {
+            Text("None").tag(Choice.none)
+            Divider()
+            ForEach(model.setup.sets) { Text($0.name).tag(Choice.set($0.id)) }
+            if !model.setup.sets.isEmpty { Divider() }
+            Text("New Set…").tag(Choice.new)
+        }
+        .help("Mappings in a set are turned on and off together")
     }
 }
 

@@ -20,7 +20,7 @@ public final class Engine: @unchecked Sendable {
     public func apply(_ setup: Setup) {
         lock.lock()
         if matcher.mappings.map(\.trigger) != setup.mappings.map(\.trigger) { matcher.reset() }
-        matcher.mappings = setup.mappings
+        matcher.mappings = setup.effectiveMappings  // the ones in a set that's off are off
         isActive = setup.isActive
         keyHoldMS = setup.keyHoldMS
         lock.unlock()

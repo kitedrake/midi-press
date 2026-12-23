@@ -11,6 +11,9 @@ sends value 1 of CC 119 bringing Logic forward, pressing ⌃⌘B, waiting 400 ms
 - **Mappings** (sidebar): each one has a trigger (When), a target app (Where) and steps (Do). The checkbox turns a
   mapping on or off; the dot lights up when it fires. Drag to reorder; right-click to run, learn, duplicate, export or
   delete.
+- **Sets** (sidebar): group mappings that belong together, for one app or one job, and turn them on and off with one
+  switch. Add one with the folder button above the list (⇧⌘N), then drag mappings into it, or pick the set in the
+  mapping. The switches are also in the menu bar and under **Mappings › Sets**; see [Sets](#sets).
 - **When**: **Learn** (⌘L) takes the next MIDI message: its kind, number, channel and the input it came from, and
   for a controller its exact value (a pad sends one value per press). So two controllers sending the same CC can
   each fire their own mapping; set **Input** to **Any input** to accept it from all of them. The input appears under
@@ -37,7 +40,19 @@ sends value 1 of CC 119 bringing Logic forward, pressing ⌃⌘B, waiting 400 ms
   why, failed). **Copy** puts it on the clipboard.
 - **Settings** (⌘,): open at login, Dock icon, how long each key is held (default 12 ms), which MIDI inputs to
   listen to, the "MidiPress" MIDI port, and the Accessibility permission.
-- **File › Import / Export**: mappings as JSON, to back up or share. Imported mappings are added to the list.
+- **File › Import / Export**: mappings and sets as JSON, to back up or share. Imported ones are added to the list.
+
+### Sets
+
+A set is a named group of mappings, such as "Logic Pro". Its mappings fire only while the set is on; each keeps its own
+checkbox for when it is. Mappings in no set are listed first and don't depend on any switch.
+
+- Click a set's **…** (or right-click it) to rename it, add a mapping to it, or **Turn On Only This Set**, which turns
+  every other set off.
+- **Export Set…** saves a set with its mappings to a file, and **File › Import Mappings or Sets…** loads it back. If you
+  already have a set with that name, MidiPress asks whether to keep both or replace it.
+- **Delete Set…** asks whether its mappings go too.
+- Drag a set's heading to move the whole set. Drag a mapping above the first set to take it out of its set.
 
 ### Menu commands
 
@@ -145,13 +160,14 @@ focus its window before the keys arrive.
 
 ## Saved setup
 
-Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (schema 2), readable JSON:
+Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (schema 3), readable JSON:
 
 ```json
 {
-  "schema" : 2, "isActive" : true, "keyHoldMS" : 12, "ignoredInputs" : [ ],
+  "schema" : 3, "isActive" : true, "keyHoldMS" : 12, "ignoredInputs" : [ ],
+  "sets" : [ { "id" : "7C0E…", "name" : "Logic Pro", "isEnabled" : true } ],
   "mappings" : [ {
-    "name" : "Bounce in Place", "isEnabled" : true, "stepPauseMS" : 50,
+    "name" : "Bounce in Place", "isEnabled" : true, "set" : "7C0E…", "stepPauseMS" : 50,
     "trigger" : { "kind" : "controlChange", "number" : 119, "channel" : 0,
                   "value" : { "mode" : "exactly", "low" : 1, "high" : 1 }, "fire" : "everyMessage" },
     "target" : { "app" : { "bundleID" : "com.apple.logic10", "name" : "Logic Pro" },
@@ -163,12 +179,12 @@ Everything is saved to `~/Library/Application Support/MidiPress/setup.json` (sch
 }
 ```
 
-(IDs left out here.) A Menu Command step is saved as
+(Mapping and step IDs left out here; `set` is left out for a mapping in no set.) A Menu Command step is saved as
 `{ "type" : "menuCommand", "command" : { "app" : { … }, "path" : [ "File", "Bounce", "Regions in Place…" ],
-"shortcut" : { … } } }`; `shortcut` is left out when the command had none. Schema 2 added these steps; schema 1 files
-load unchanged and are saved as schema 2. A file from a newer MidiPress is shown as far as it can be read and never overwritten; a file
-that can't be read is moved aside (`setup.unreadable-<date>.json`) and MidiPress starts empty. Exports use the same
-mapping format.
+"shortcut" : { … } } }`; `shortcut` is left out when the command had none. Schema 2 added these steps and schema 3 the
+sets; older files load unchanged and are saved as schema 3. A file from a newer MidiPress is shown as far as it can be
+read and never overwritten; a file that can't be read is moved aside (`setup.unreadable-<date>.json`) and MidiPress
+starts empty. Exports use the same mapping format.
 
 ## Build and run
 
@@ -208,6 +224,7 @@ made-up apps. One test opens a temporary Core MIDI source and port in the test p
 ```text
 Sources/MidiPressCore/      engine, no UI
   Model.swift               triggers, keys, targets, steps, mappings, setup (and their file format)
+  Sets.swift                sets of mappings: on and off, their order, adding a file's
   StepEditing.swift         wait units, and where a dragged step lands
   Matcher.swift             MIDI decoding (UMP and MIDI 1.0 bytes) and trigger matching
   MacroRunner.swift         runs steps one mapping at a time; the KeyOutput protocol

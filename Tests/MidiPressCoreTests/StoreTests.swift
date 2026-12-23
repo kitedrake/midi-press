@@ -74,14 +74,14 @@ final class StoreTests: XCTestCase {
 
     func testImportedMappingsGetNewIDs() throws {
         let data = try MappingFile(mappings: Self.sample.mappings).encoded()
-        let imported = try MappingFile.mappings(from: data)
+        let imported = try MappingFile.contents(from: data).mappings
         XCTAssertEqual(imported.map(\.name), ["Bounce in Place", "Off"])
         XCTAssertNotEqual(imported[0].id, Self.sample.mappings[0].id)
         XCTAssertNotEqual(imported[0].steps[0].id, Self.sample.mappings[0].steps[0].id)
         XCTAssertEqual(imported[0].steps.map(\.action), Self.sample.mappings[0].steps.map(\.action))
         // A whole setup.json imports too.
         try Store(folder: folder).save(Self.sample)
-        XCTAssertEqual(try MappingFile.mappings(from: Data(contentsOf: Store(folder: folder).fileURL)).count, 2)
+        XCTAssertEqual(try MappingFile.contents(from: Data(contentsOf: Store(folder: folder).fileURL)).mappings.count, 2)
     }
 }
 

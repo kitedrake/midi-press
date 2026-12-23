@@ -57,28 +57,54 @@ public final class Store {
     static let decoder = JSONDecoder()
 }
 
-/// Mappings exported to share or back up (File › Export Mappings…).
+/// Mappings and sets exported to share, back up or load again later (File › Export).
 public struct MappingFile: Codable {
+    public struct Contents {
+        public var sets: [MappingSet]
+        public var mappings: [Mapping]
+    }
+
     public var schema: Int
     public var app: String
+    public var sets: [MappingSet]
     public var mappings: [Mapping]
 
-    public init(mappings: [Mapping]) {
+    /// Mappings whose set isn't exported with them are written as in no set.
+    public init(sets: [MappingSet] = [], mappings: [Mapping]) {
         schema = Setup.currentSchema
         app = "MidiPress"
-        self.mappings = mappings
+        self.sets = sets
+        let known = Set(sets.map(\.id))
+        self.mappings = mappings.map { mapping in
+            var copy = mapping
+            if let setID = copy.setID, !known.contains(setID) { copy.setID = nil }
+            return copy
+        }
     }
 
     public func encoded() throws -> Data { try Store.encoder.encode(self) }
 
-    /// Reads an export or a whole `setup.json`. Mappings get new IDs so they never clash with existing ones.
-    public static func mappings(from data: Data) throws -> [Mapping] {
-        struct AnyFile: Decodable { var mappings: [Mapping] }
-        return try Store.decoder.decode(AnyFile.self, from: data).mappings.map { mapping in
+    /// Reads an export or a whole `setup.json`. Sets and mappings get new IDs so they never clash with existing ones.
+    public static func contents(from data: Data) throws -> Contents {
+        struct AnyFile: Decodable {
+            var sets: [MappingSet]?
+            var mappings: [Mapping]
+        }
+        let file = try Store.decoder.decode(AnyFile.self, from: data)
+        var newIDs: [UUID: UUID] = [:]
+        let sets = (file.sets ?? []).map { set in
+            var copy = set
+            copy.id = UUID()
+            newIDs[set.id] = copy.id
+            return copy
+        }
+        let mappings = file.mappings.map { mapping in
             var copy = mapping
             copy.id = UUID()
+            copy.setID = mapping.setID.flatMap { newIDs[$0] }
             copy.steps = copy.steps.map { Step($0.action) }
             return copy
         }
+        return Contents(sets: sets, mappings: mappings)
     }
 }

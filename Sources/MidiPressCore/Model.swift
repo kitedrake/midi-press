@@ -458,6 +458,8 @@ public struct Mapping: Identifiable, Hashable, Sendable, Codable {
     public var id: UUID
     public var name: String
     public var isEnabled: Bool
+    /// The set it's in (see `MappingSet`), or nil.
+    public var setID: UUID?
     public var trigger: Trigger
     public var target: Target
     public var steps: [Step]
@@ -466,24 +468,26 @@ public struct Mapping: Identifiable, Hashable, Sendable, Codable {
 
     public static let defaultStepPauseMS = 50
 
-    public init(id: UUID = UUID(), name: String, isEnabled: Bool = true, trigger: Trigger = Trigger(),
+    public init(id: UUID = UUID(), name: String, isEnabled: Bool = true, setID: UUID? = nil, trigger: Trigger = Trigger(),
                 target: Target = Target(), steps: [Step] = [], stepPauseMS: Int = Mapping.defaultStepPauseMS) {
         self.id = id
         self.name = name
         self.isEnabled = isEnabled
+        self.setID = setID
         self.trigger = trigger
         self.target = target
         self.steps = steps
         self.stepPauseMS = stepPauseMS
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, isEnabled, trigger, target, steps, stepPauseMS }
+    enum CodingKeys: String, CodingKey { case id, name, isEnabled, setID = "set", trigger, target, steps, stepPauseMS }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Mapping"
         isEnabled = try c.decodeIfPresent(Bool.self, forKey: .isEnabled) ?? true
+        setID = try c.decodeIfPresent(UUID.self, forKey: .setID)
         trigger = try c.decode(Trigger.self, forKey: .trigger)
         target = try c.decodeIfPresent(Target.self, forKey: .target) ?? Target()
         steps = try c.decodeIfPresent([Step].self, forKey: .steps) ?? []
@@ -498,8 +502,9 @@ public struct Mapping: Identifiable, Hashable, Sendable, Codable {
 
 /// Everything MidiPress saves: `setup.json`.
 public struct Setup: Codable, Hashable, Sendable {
-    /// 2 added Menu Command steps (`"type": "menuCommand"`); version 1 files read unchanged.
-    public static let currentSchema = 2
+    /// 2 added Menu Command steps (`"type": "menuCommand"`); 3 added sets (`sets`, and `set` in a mapping).
+    /// Files of versions 1 and 2 read unchanged.
+    public static let currentSchema = 3
 
     public var schema: Int
     /// Mappings fire only while this is on.
@@ -508,20 +513,22 @@ public struct Setup: Codable, Hashable, Sendable {
     public var keyHoldMS: Int
     /// Names of MIDI inputs MidiPress doesn't listen to.
     public var ignoredInputs: [String]
+    public var sets: [MappingSet]
     public var mappings: [Mapping]
 
     public static let defaultKeyHoldMS = 12
 
     public init(isActive: Bool = true, keyHoldMS: Int = Setup.defaultKeyHoldMS, ignoredInputs: [String] = [],
-                mappings: [Mapping] = []) {
+                sets: [MappingSet] = [], mappings: [Mapping] = []) {
         schema = Setup.currentSchema
         self.isActive = isActive
         self.keyHoldMS = keyHoldMS
         self.ignoredInputs = ignoredInputs
+        self.sets = sets
         self.mappings = mappings
     }
 
-    enum CodingKeys: String, CodingKey { case schema, isActive, keyHoldMS, ignoredInputs, mappings }
+    enum CodingKeys: String, CodingKey { case schema, isActive, keyHoldMS, ignoredInputs, sets, mappings }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -529,6 +536,13 @@ public struct Setup: Codable, Hashable, Sendable {
         isActive = try c.decodeIfPresent(Bool.self, forKey: .isActive) ?? true
         keyHoldMS = min(500, max(1, try c.decodeIfPresent(Int.self, forKey: .keyHoldMS) ?? Setup.defaultKeyHoldMS))
         ignoredInputs = try c.decodeIfPresent([String].self, forKey: .ignoredInputs) ?? []
-        mappings = try c.decodeIfPresent([Mapping].self, forKey: .mappings) ?? []
+        sets = try c.decodeIfPresent([MappingSet].self, forKey: .sets) ?? []
+        // A mapping naming a set that isn't there is in none, so it's still listed and fires.
+        let known = Set(sets.map(\.id))
+        mappings = try (c.decodeIfPresent([Mapping].self, forKey: .mappings) ?? []).map { mapping in
+            var copy = mapping
+            if let setID = copy.setID, !known.contains(setID) { copy.setID = nil }
+            return copy
+        }
     }
 }

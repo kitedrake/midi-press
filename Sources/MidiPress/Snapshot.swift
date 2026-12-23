@@ -36,23 +36,26 @@ enum Demo {
     static let launchpad = SourceRef(uniqueID: 101, name: "Pad Controller")
     static let faders = SourceRef(uniqueID: 102, name: "Fader Box")
 
+    static let logicSet = MappingSet(name: "Logic Pro")
+    static let videoSet = MappingSet(name: "Video Editing", isEnabled: false)
+
     static var setup: Setup {
-        Setup(mappings: [
-            Mapping(name: "Bounce in Place",
+        Setup(sets: [logicSet, videoSet], mappings: [
+            Mapping(name: "Bounce in Place", setID: logicSet.id,
                     trigger: Trigger(kind: .controlChange, channel: 0, number: 119, value: .exactly(1), source: launchpad),
                     target: Target(app: logic, mode: .bringToFront, returnToPrevious: true),
                     steps: [.shortcut(KeyCode.b, [.control, .command]), .delay(400), .shortcut(KeyCode.returnKey)]),
-            Mapping(name: "Bounce Track in Place",
+            Mapping(name: "Bounce Track in Place", setID: logicSet.id,
                     trigger: Trigger(kind: .noteOn, channel: 9, number: 39, source: launchpad),
                     target: Target(app: logic, mode: .bringToFront),
                     steps: [Step(.menuCommand(trackInPlace)), .delay(300), .shortcut(KeyCode.returnKey)]),
-            Mapping(name: "Zoom In", trigger: Trigger(kind: .controlChange, number: 20, value: .exactly(1), source: faders),
+            Mapping(name: "Zoom In", setID: logicSet.id, trigger: Trigger(kind: .controlChange, number: 20, value: .exactly(1), source: faders),
                     target: Target(app: logic), steps: [.shortcut(KeyCode.rightArrow, [.command])]),
-            Mapping(name: "Zoom Out", trigger: Trigger(kind: .controlChange, number: 20, value: .exactly(127), source: faders),
+            Mapping(name: "Zoom Out", setID: logicSet.id, trigger: Trigger(kind: .controlChange, number: 20, value: .exactly(127), source: faders),
                     target: Target(app: logic), steps: [.shortcut(KeyCode.leftArrow, [.command])]),
-            Mapping(name: "Nudge Region Right ×4", trigger: Trigger(kind: .noteOn, channel: 9, number: 38),
+            Mapping(name: "Nudge Region Right ×4", setID: logicSet.id, trigger: Trigger(kind: .noteOn, channel: 9, number: 38),
                     target: Target(app: logic), steps: [.shortcut(KeyCode.rightArrow, [.option], times: 4)], stepPauseMS: 30),
-            Mapping(name: "Blade at Playhead", trigger: Trigger(kind: .noteOn, channel: 9, number: 36),
+            Mapping(name: "Blade at Playhead", setID: videoSet.id, trigger: Trigger(kind: .noteOn, channel: 9, number: 36),
                     target: Target(app: finalCut), steps: [.shortcut(KeyCode.b, [.command])]),
             Mapping(name: "Session Note", trigger: Trigger(kind: .programChange, number: 5),
                     target: Target(app: notes, mode: .bringToFront, returnToPrevious: true),

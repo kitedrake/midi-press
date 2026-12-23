@@ -92,6 +92,17 @@ final class EventInbox: @unchecked Sendable {
     }
 }
 
+/// Asking for a set's name: a new set's, or a new name for one.
+struct SetNaming: Equatable {
+    enum Purpose: Equatable {
+        case new(mapping: UUID?)
+        case rename(UUID)
+    }
+
+    let purpose: Purpose
+    var name: String
+}
+
 @MainActor
 @Observable
 final class AppModel {
@@ -118,6 +129,9 @@ final class AppModel {
     /// Run Now's countdown, so there's time to switch to the app the keys are for.
     var countdown: (mapping: UUID, seconds: Int)?
     var alert: String?
+    /// The sheet asking for a set's name, and the set about to be deleted.
+    var namingSet: SetNaming?
+    var deletingSet: MappingSet?
     var isDemo = false
     /// False when setup.json came from a newer MidiPress: it is never overwritten.
     var canSave = true
@@ -187,7 +201,7 @@ final class AppModel {
                 + (aside.map { "The file was kept as \($0.lastPathComponent) in \($0.deletingLastPathComponent().path)." } ?? "")
                 + "\n\n\(error)"
         }
-        selection = setup.mappings.first?.id
+        selection = listedMappings.first
     }
 
     func stop() {
@@ -343,9 +357,11 @@ final class AppModel {
     }
 
     func binding(for id: UUID) -> Binding<Mapping>? {
-        guard setup.mappings.contains(where: { $0.id == id }) else { return nil }
+        // The editor can be drawn once more after its mapping is gone, and then still reads each of its steps: it gets the
+        // mapping as it last was, not an empty one whose steps would be out of range.
+        guard let last = mapping(id) else { return nil }
         return Binding(
-            get: { [weak self] in self?.setup.mappings.first { $0.id == id } ?? Mapping(name: "") },
+            get: { [weak self] in self?.mapping(id) ?? last },
             set: { [weak self] new in self?.update(id) { $0 = new } })
     }
 
@@ -354,9 +370,11 @@ final class AppModel {
         change(&setup.mappings[index])
     }
 
-    /// A new mapping, selected, listening for the control that should fire it.
-    func addMapping() {
-        let mapping = Mapping(name: nextName("New Mapping"), trigger: Trigger(kind: .controlChange, number: 0, value: .any))
+    /// A new mapping, selected, listening for the control that should fire it. It goes into the given set, or else the
+    /// selected mapping's.
+    func addMapping(in setID: UUID? = nil) {
+        let mapping = Mapping(name: nextName("New Mapping"), setID: setID ?? mapping(selection)?.setID,
+                              trigger: Trigger(kind: .controlChange, number: 0, value: .any))
         insert(mapping)
         startLearning(mapping.id)
     }
@@ -379,16 +397,69 @@ final class AppModel {
     }
 
     func delete(_ id: UUID) {
-        guard let index = setup.mappings.firstIndex(where: { $0.id == id }) else { return }
+        let listed = listedMappings
+        guard let index = listed.firstIndex(of: id) else { return }
         if learning == id { stopLearning() }
-        setup.mappings.remove(at: index)
-        if selection == id {
-            selection = setup.mappings.indices.contains(index) ? setup.mappings[index].id : setup.mappings.last?.id
+        setup.mappings.removeAll { $0.id == id }
+        if selection == id { selection = listed.indices.contains(index + 1) ? listed[index + 1] : listed.dropLast().last }
+    }
+
+    /// The mappings as the sidebar lists them, top to bottom.
+    private var listedMappings: [UUID] {
+        setup.rows.compactMap { if case .mapping(let mapping) = $0 { mapping.id } else { nil } }
+    }
+
+    /// Moves lines of the sidebar: mappings (into the set they land in) or a whole set.
+    func moveRows(from offsets: IndexSet, to destination: Int) {
+        setup.moveRows(from: offsets, to: destination)
+    }
+
+    // MARK: Sets
+
+    func isSetOn(_ id: UUID) -> Binding<Bool> {
+        Binding(get: { [weak self] in self?.setup.set(id)?.isEnabled ?? false },
+                set: { [weak self] on in self?.updateSet(id) { $0.isEnabled = on } })
+    }
+
+    func updateSet(_ id: UUID, _ change: (inout MappingSet) -> Void) {
+        guard let index = setup.sets.firstIndex(where: { $0.id == id }) else { return }
+        change(&setup.sets[index])
+    }
+
+    /// Asks for a new set's name; the mapping, if any, moves into it.
+    func newSet(with mappingID: UUID? = nil) {
+        // Named after the app the mapping is for, which is what most sets are about.
+        let app = mapping(mappingID)?.target.app?.name
+        namingSet = SetNaming(purpose: .new(mapping: mappingID), name: setup.freeSetName(app ?? "New Set"))
+    }
+
+    func renameSet(_ set: MappingSet) {
+        namingSet = SetNaming(purpose: .rename(set.id), name: set.name)
+    }
+
+    func finishNaming(_ naming: SetNaming) {
+        namingSet = nil
+        let name = naming.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return }
+        switch naming.purpose {
+        case .rename(let id):
+            updateSet(id) { $0.name = name }
+        case .new(let mappingID):
+            let set = MappingSet(name: name)
+            setup.sets.append(set)
+            if let mappingID { update(mappingID) { $0.setID = set.id } }
         }
     }
 
-    func move(from offsets: IndexSet, to destination: Int) {
-        setup.mappings.move(fromOffsets: offsets, toOffset: destination)
+    func deleteSet(_ set: MappingSet, keepingMappings: Bool) {
+        deletingSet = nil
+        if !keepingMappings, let learning, mapping(learning)?.setID == set.id { stopLearning() }
+        setup.removeSet(set.id, keepingMappings: keepingMappings)
+        if mapping(selection) == nil { selection = listedMappings.first }
+    }
+
+    func exportSet(_ set: MappingSet) {
+        export(MappingFile(sets: [set], mappings: setup.mappings(in: set.id)), named: set.name)
     }
 
     private func nextName(_ base: String) -> String {
@@ -543,13 +614,20 @@ final class AppModel {
 
     func exportMappings(_ ids: [UUID]? = nil) {
         let mappings = ids.map { ids in setup.mappings.filter { ids.contains($0.id) } } ?? setup.mappings
-        guard !mappings.isEmpty, !isDemo else { return }
+        guard !mappings.isEmpty else { return }
+        // Everything: with its sets. Single mappings go without the set they're in.
+        export(MappingFile(sets: ids == nil ? setup.sets : [], mappings: mappings),
+               named: ids != nil && mappings.count == 1 ? mappings[0].name : "MidiPress Mappings")
+    }
+
+    private func export(_ file: MappingFile, named name: String) {
+        guard !isDemo else { return }
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = mappings.count == 1 ? "\(mappings[0].name).json" : "MidiPress Mappings.json"
+        panel.nameFieldStringValue = "\(name.replacingOccurrences(of: "/", with: "-")).json"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         do {
-            try MappingFile(mappings: mappings).encoded().write(to: url, options: .atomic)
+            try file.encoded().write(to: url, options: .atomic)
         } catch {
             alert = "Couldn't export: \(error.localizedDescription)"
         }
@@ -561,17 +639,37 @@ final class AppModel {
         panel.allowedContentTypes = [.json]
         panel.allowsMultipleSelection = true
         guard panel.runModal() == .OK else { return }
-        var added: [Mapping] = []
         for url in panel.urls {
             do {
-                added += try MappingFile.mappings(from: Data(contentsOf: url))
+                add(try MappingFile.contents(from: Data(contentsOf: url)))
             } catch {
                 alert = "Couldn't import \(url.lastPathComponent): it isn't a MidiPress mappings file."
             }
         }
-        guard !added.isEmpty else { return }
-        setup.mappings += added
-        selection = added.first?.id
+    }
+
+    /// Adds an imported file, asking first when it holds a set that's already here.
+    private func add(_ contents: MappingFile.Contents) {
+        let taken = Set(setup.sets.map { $0.name.lowercased() })
+        let clashes = contents.sets.map(\.name).filter { taken.contains($0.lowercased()) }
+        var replacing = false
+        if !clashes.isEmpty {
+            let names = clashes.map { "“\($0)”" }.formatted(.list(type: .and))
+            let question = NSAlert()
+            question.messageText = clashes.count == 1 ? "You already have a set named \(names)." : "You already have sets named \(names)."
+            question.informativeText = "Keep both, or replace \(clashes.count == 1 ? "it" : "them") with the mappings in the file? With both turned on, the same control fires both."
+            question.addButton(withTitle: "Keep Both")
+            question.addButton(withTitle: "Replace").hasDestructiveAction = true
+            question.addButton(withTitle: "Cancel")
+            switch question.runModal() {
+            case .alertFirstButtonReturn: break
+            case .alertSecondButtonReturn: replacing = true
+            default: return
+            }
+        }
+        if replacing, learning != nil { stopLearning() }
+        setup.add(contents, replacing: replacing)
+        if let first = contents.mappings.first { selection = first.id } else if mapping(selection) == nil { selection = listedMappings.first }
     }
 
     // MARK: Demo
