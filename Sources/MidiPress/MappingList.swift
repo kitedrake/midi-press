@@ -29,9 +29,16 @@ struct MappingList: View {
                     HStack {
                         Text("Mappings")
                         Spacer()
-                        Button { model.newSet() } label: { Label("New Set", systemImage: "folder.badge.plus") }
+                        Button { model.newSet() } label: {
+                            Label("New Set", systemImage: "folder.badge.plus")
+                                .font(.system(size: 15))
+                                .frame(width: 34, height: 24)
+                                .contentShape(Rectangle())
+                        }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.borderless)
+                            // A header reaches further right than the rows: line up with the sets' switches.
+                            .padding(.trailing, 14)
                             .help("Add a set: mappings you turn on and off together, for one app or one job")
                     }
                 }
