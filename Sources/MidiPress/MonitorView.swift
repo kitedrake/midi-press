@@ -34,8 +34,7 @@ struct MonitorView: View {
             }
             .overlay {
                 if model.log.isEmpty {
-                    ContentUnavailableView("No MIDI yet", systemImage: "waveform.path.ecg",
-                                           description: Text("Play a pad, a key or a knob: each message shows here with the mappings it fired."))
+                    ContentUnavailableView("No MIDI yet", systemImage: "waveform.path.ecg")
                 }
             }
             .onChange(of: model.log.last?.id) { _, last in

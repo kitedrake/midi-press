@@ -175,6 +175,19 @@ enum Snapshot {
                 FileHandle.standardError.write(Data("Couldn't open the MIDI Monitor for a screenshot.\n".utf8))
             }
 
+            if only?.contains("help") ?? true {
+                if let menu = NSApp.mainMenu?.items.last?.submenu, let index = menu.items.firstIndex(where: { $0.title == "MidiPress Help" }) {
+                    menu.performActionForItem(at: index)
+                    try? await Task.sleep(for: .milliseconds(800))
+                }
+                if let help = NSApp.windows.first(where: { $0.isVisible && $0.title == "MidiPress Help" }) {
+                    await both("help", window: { help })
+                    help.close()
+                } else {
+                    FileHandle.standardError.write(Data("Couldn't open the help window for a screenshot.\n".utf8))
+                }
+            }
+
             if let appMenu = NSApp.mainMenu?.items.first?.submenu,
                let index = appMenu.items.firstIndex(where: { $0.title.hasPrefix("Settings") }) {
                 appMenu.performActionForItem(at: index)

@@ -40,6 +40,7 @@ sends value 1 of CC 119 bringing Logic forward, pressing ⌃⌘B, waiting 400 ms
   why, failed). **Copy** puts it on the clipboard.
 - **Settings** (⌘,): open at login, Dock icon, how long each key is held (default 12 ms), which MIDI inputs to
   listen to, the "MidiPress" MIDI port, and the Accessibility permission.
+- **Help › MidiPress Help** (⌘?) explains every option, section by section, with a search.
 - **File › Import / Export**: mappings and sets as JSON, to back up or share. Imported ones are added to the list.
 
 ### Sets
@@ -224,6 +225,7 @@ made-up apps. One test opens a temporary Core MIDI source and port in the test p
 ```text
 Sources/MidiPressCore/      engine, no UI
   Model.swift               triggers, keys, targets, steps, mappings, setup (and their file format)
+  HelpGuide.swift           the text of the help window: explain new or changed options here
   Sets.swift                sets of mappings: on and off, their order, adding a file's
   StepEditing.swift         wait units, and where a dragged step lands
   Matcher.swift             MIDI decoding (UMP and MIDI 1.0 bytes) and trigger matching
@@ -232,7 +234,7 @@ Sources/MidiPressCore/      engine, no UI
   MIDIInput.swift           Core MIDI inputs and the virtual port; a test sender
   KeyCatalog.swift          key codes, names from the keyboard layout, keyboard flags
   Engine.swift, Store.swift MIDI → matcher → runner; setup.json, import and export
-Sources/MidiPress/          SwiftUI app: sidebar, editor, shortcut recorder, monitor, settings, command line,
+Sources/MidiPress/          SwiftUI app: sidebar, editor, shortcut recorder, monitor, settings, help, command line,
                             self-test, snapshots, updates
 Tests/MidiPressCoreTests/   engine tests with a recording KeyOutput
 ```

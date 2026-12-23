@@ -68,13 +68,8 @@ struct CommandPicker: View {
                 Image(systemName: "filemenu.and.selection")
                     .font(.title2)
                     .foregroundStyle(.tint)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Choose a Menu Command")
-                        .font(.title3.weight(.semibold))
-                    Text("From the app's own menu bar, with its current shortcuts.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
+                Text("Choose a Menu Command")
+                    .font(.title3.weight(.semibold))
                 Spacer()
                 appMenu
             }
@@ -122,8 +117,6 @@ struct CommandPicker: View {
         case .idle:
             ContentUnavailableView {
                 Label("Choose an app", systemImage: "menubar.rectangle")
-            } description: {
-                Text("MidiPress reads the app's menu bar and lists every command in it, with its shortcut.")
             } actions: {
                 appMenu
             }
@@ -132,8 +125,6 @@ struct CommandPicker: View {
         case .result(.notOpen):
             ContentUnavailableView {
                 Label("\(appName) isn't open", systemImage: "app.dashed")
-            } description: {
-                Text("Its menus can only be read while it's running.")
             } actions: {
                 Button("Open \(appName)") { Task { await openApp() } }
                     .buttonStyle(.glassProminent)
@@ -141,8 +132,6 @@ struct CommandPicker: View {
         case .result(.notTrusted):
             ContentUnavailableView {
                 Label("MidiPress needs Accessibility access", systemImage: "hand.raised.fill")
-            } description: {
-                Text("The permission that lets it press keys also lets it read other apps' menus.")
             } actions: {
                 Button("Allow…") { model.requestTrust() }
                     .buttonStyle(.glassProminent)
@@ -151,7 +140,7 @@ struct CommandPicker: View {
             ContentUnavailableView {
                 Label("Couldn't read \(appName)'s menus", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("Some apps draw their own menus, which can't be read. Use a Shortcut step for them instead.")
+                Text("Use a Shortcut step for this app instead.")
             } actions: {
                 Button("Try Again") { Task { await load() } }
             }
@@ -182,10 +171,6 @@ struct CommandPicker: View {
 
     private var footer: some View {
         HStack(spacing: 10) {
-            Text(footerText)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Cancel") { done(nil) }
                 .keyboardShortcut(.cancelAction)
@@ -209,16 +194,6 @@ struct CommandPicker: View {
     private var selectedItem: MenuItemInfo? {
         guard let selection else { return nil }
         return commands?.first { $0.path == selection }
-    }
-
-    private var footerText: String {
-        guard let item = selectedItem, let app else {
-            return "A command with a shortcut is pressed with it; one without is clicked in the menu."
-        }
-        if let shortcut = item.shortcut {
-            return "Presses \(shortcut.display) while \(app.name) is in front, otherwise clicks it in the menu."
-        }
-        return "No shortcut: MidiPress clicks it in \(app.name)'s menu, even with the app in the background."
     }
 
     private struct Group {

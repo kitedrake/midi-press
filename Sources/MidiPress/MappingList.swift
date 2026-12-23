@@ -43,8 +43,6 @@ struct MappingList: View {
             TextField("Name", text: Binding(get: { model.namingSet?.name ?? naming.name }, set: { model.namingSet?.name = $0 }))
             Button(naming.isNew ? "Create" : "Rename") { model.finishNaming(model.namingSet ?? naming) }
             Button("Cancel", role: .cancel) { model.namingSet = nil }
-        } message: { naming in
-            Text(naming.isNew ? "A set's mappings are turned on and off together. Drag mappings into it in the sidebar." : "")
         }
         .confirmationDialog(model.deletingSet.map { "Delete the set “\($0.name)”?" } ?? "",
                             isPresented: Binding(get: { model.deletingSet != nil }, set: { if !$0 { model.deletingSet = nil } }),

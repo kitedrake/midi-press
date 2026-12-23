@@ -657,7 +657,7 @@ final class AppModel {
             let names = clashes.map { "“\($0)”" }.formatted(.list(type: .and))
             let question = NSAlert()
             question.messageText = clashes.count == 1 ? "You already have a set named \(names)." : "You already have sets named \(names)."
-            question.informativeText = "Keep both, or replace \(clashes.count == 1 ? "it" : "them") with the mappings in the file? With both turned on, the same control fires both."
+            question.informativeText = "Replacing deletes the mappings \(clashes.count == 1 ? "it has" : "they have") now."
             question.addButton(withTitle: "Keep Both")
             question.addButton(withTitle: "Replace").hasDestructiveAction = true
             question.addButton(withTitle: "Cancel")

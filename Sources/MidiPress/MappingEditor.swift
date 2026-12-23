@@ -1,7 +1,8 @@
 import MidiPressCore
 import SwiftUI
 
-/// The detail pane: what fires a mapping (When), which app gets the keys (Where) and the steps (Do).
+/// The detail pane: what fires a mapping (When), which app gets the keys (Where) and the steps (Do). What the options do
+/// is explained in the help window (`HelpGuide`), not here.
 struct MappingEditor: View {
     @Environment(AppModel.self) private var model
     let id: UUID
@@ -13,10 +14,6 @@ struct MappingEditor: View {
                     TextField("Name", text: mapping.name, prompt: Text("What it does, e.g. Bounce in Place"))
                     SetPicker(id: id, setID: mapping.setID)
                     Toggle("Enabled", isOn: mapping.isEnabled)
-                } footer: {
-                    if let set = model.setup.set(mapping.wrappedValue.setID), !set.isEnabled {
-                        Text("The set “\(set.name)” is off, so this mapping doesn't fire. Turn the set on in the sidebar.")
-                    }
                 }
                 TriggerSection(id: id, trigger: mapping.trigger)
                 TargetSection(target: mapping.target)
@@ -117,8 +114,6 @@ struct TriggerSection: View {
             }
         } header: {
             Text("When")
-        } footer: {
-            Text(footer)
         }
     }
 
@@ -131,20 +126,6 @@ struct TriggerSection: View {
 
     private func isConnected(_ ref: SourceRef) -> Bool {
         ref == model.virtualPort || model.sources.contains { !$0.isOffline && ref.matches($0.ref) }
-    }
-
-    private var footer: String {
-        switch trigger.kind {
-        case .controlChange:
-            if trigger.value.mode == .any { return "Fires on every message from this controller: fine for a button, busy for a knob." }
-            return trigger.fire == .onEnter
-                ? "Fires once when a knob or fader moves into the range, and again only after it leaves and comes back."
-                : "A pad set to send one value fires once per press. An endless encoder sends 1 (or 65) one way and 127 (or 63) the other: map each to its own shortcut."
-        case .noteOn: return "Fires when the pad or key is pressed. Notes are named with middle C (60) as C3."
-        case .noteOff: return "Fires when the pad or key is released (a Note On with velocity 0 counts too)."
-        case .programChange: return "Fires when this program is selected."
-        case .pitchBend: return "Pitch bend runs from 0 to 16383, with 8192 in the middle."
-        }
     }
 }
 
@@ -217,8 +198,6 @@ struct TargetSection: View {
             }
         } header: {
             Text("Where")
-        } footer: {
-            Text(footer)
         }
     }
 
@@ -234,20 +213,6 @@ struct TargetSection: View {
                     target.app = nil
                 }
             })
-    }
-
-    private var footer: String {
-        guard let app = target.app else {
-            return "Keys go to whatever app you're using when the mapping fires."
-        }
-        switch target.mode {
-        case .whenFrontmost:
-            return "Does nothing unless \(app.name) is the app in front. Map the same control in other apps to give it a different job in each."
-        case .bringToFront:
-            return "Brings \(app.name) forward first (if it's open), so it works from anywhere."
-        case .background:
-            return "\(app.name) stays where it is. Many apps ignore keys sent this way; if nothing happens, bring it to the front instead."
-        }
     }
 }
 
@@ -289,23 +254,17 @@ struct StepsSection: View {
                 Spacer()
                 RunButton(id: id)
             }
-        } footer: {
-            Text("Steps run in order, with the pause after each one (and between repeats). A Wait step sets the gap itself. Stop a running mapping with ⌘. or from the menu bar.")
         }
     }
 
     /// Says what the buttons are for: each one adds a step after the ones above, which is how a macro is built.
     private var addStep: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
+            HStack(spacing: 6) {
                 Image(systemName: "plus.circle.fill")
                     .foregroundStyle(.tint)
                 Text(mapping.steps.isEmpty ? "Add the first step" : "Add another step")
                     .fontWeight(.medium)
-                Text(mapping.steps.isEmpty ? "What should this mapping do?"
-                     : "Runs after step \(mapping.steps.count). Several steps make a macro.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             }
             // One row where it fits, two in a narrow window: the names say what each button adds.
             ViewThatFits(in: .horizontal) {

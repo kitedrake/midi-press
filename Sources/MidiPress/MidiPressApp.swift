@@ -76,6 +76,10 @@ struct MidiPressApp: App {
                 ShowMonitorButton()
                     .keyboardShortcut("m", modifiers: [.command, .option])
             }
+            CommandGroup(replacing: .help) {
+                ShowHelpButton()
+                    .keyboardShortcut("?", modifiers: .command)
+            }
         }
 
         MenuBarExtra("MidiPress", systemImage: "pianokeys") {
@@ -88,6 +92,11 @@ struct MidiPressApp: App {
                 .environment(model)
         }
         .defaultSize(width: 620, height: 420)
+
+        Window("MidiPress Help", id: "help") {
+            HelpView()
+        }
+        .defaultSize(width: 720, height: 520)
 
         Settings {
             SettingsView()
@@ -237,14 +246,9 @@ struct AccessibilityBanner: View {
             Image(systemName: "hand.raised.fill")
                 .font(.title2)
                 .foregroundStyle(.orange)
-            VStack(alignment: .leading, spacing: 2) {
-                Text("MidiPress needs Accessibility access to press keys.")
-                    .font(.headline)
-                Text("Turn MidiPress on in System Settings › Privacy & Security › Accessibility. Mappings fire, but no keys reach your apps until then.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("MidiPress needs Accessibility access to press keys.")
+                .font(.headline)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Allow…") { model.requestTrust() }
                 .buttonStyle(.glassProminent)
@@ -255,7 +259,7 @@ struct AccessibilityBanner: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
         .padding(.horizontal, 24)
         .padding(.bottom, 18)
-        .frame(maxWidth: 760)
+        .frame(maxWidth: 600)
     }
 }
 
@@ -267,20 +271,11 @@ struct EmptyState: View {
             Image(systemName: "pianokeys")
                 .font(.system(size: 50, weight: .light))
                 .foregroundStyle(.secondary)
-            VStack(spacing: 6) {
-                Text("Turn MIDI into keystrokes")
-                    .font(.title2.weight(.semibold))
-                Text("Press a pad, hit a button or turn a knob on any MIDI controller, and MidiPress presses\nkeyboard shortcuts for you: one, or a whole sequence with pauses, in the app you choose.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-            }
+            Text("Turn MIDI into keystrokes")
+                .font(.title2.weight(.semibold))
             Button("New Mapping") { model.addMapping() }
                 .buttonStyle(.glassProminent)
                 .controlSize(.large)
-            Text("Then press the pad or move the control that should fire it.")
-                .font(.callout)
-                .foregroundStyle(.secondary)
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

@@ -16,7 +16,7 @@ enum DockIcon {
     }
 }
 
-/// MidiPress › Settings…: login, Dock icon, key timing, MIDI inputs and the virtual port.
+/// MidiPress › Settings…: login, Dock icon, key timing, MIDI inputs and the virtual port. Explained in `HelpGuide`.
 struct SettingsView: View {
     @Environment(AppModel.self) private var model
     @AppStorage(DockIcon.key) private var showsDockIcon = true
@@ -43,21 +43,17 @@ struct SettingsView: View {
                     Text(loginError).font(.callout).foregroundStyle(.red)
                 }
                 Toggle("Show in Dock", isOn: $showsDockIcon)
-            } footer: {
-                Text("Mappings work as long as MidiPress is open, also with its window closed. Without the Dock icon, open the window and these settings from the menu bar icon.")
             }
 
             Section {
                 NumberField("Hold each key for", value: $model.setup.keyHoldMS, range: 1...500, unit: "ms")
             } header: {
                 Text("Keys")
-            } footer: {
-                Text("Some apps miss keys pressed very briefly. If a shortcut is ignored, hold keys longer or add a pause between steps.")
             }
 
             Section {
                 if model.sources.isEmpty {
-                    Text("No MIDI inputs. Connect a controller; it shows up here.")
+                    Text("No MIDI inputs")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(model.sources) { source in
@@ -75,8 +71,6 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("MIDI Inputs")
-            } footer: {
-                Text("MidiPress listens to the inputs that are on. Other apps (a DAW's MIDI output, a script) can also send to the “MidiPress” port.")
             }
 
             Section {
@@ -92,8 +86,6 @@ struct SettingsView: View {
                 }
             } header: {
                 Text("Permission")
-            } footer: {
-                Text("macOS only lets apps with Accessibility access press keys for you. MidiPress sends nothing anywhere: it reads MIDI and presses keys on this Mac.")
             }
         }
         .formStyle(.grouped)
