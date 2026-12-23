@@ -221,25 +221,27 @@ struct StepsSection: View {
     @Environment(AppModel.self) private var model
     let id: UUID
     @Binding var mapping: Mapping
+    @State private var drag: StepDrag?
+    @State private var frames = StepFrames()
 
     var body: some View {
         Section {
-            if mapping.steps.isEmpty {
-                Text("Add the keys to press. Add more steps to press several shortcuts one after another.")
-                    .foregroundStyle(.secondary)
-            }
             ForEach($mapping.steps) { $step in
-                StepRow(step: $step, index: mapping.steps.firstIndex { $0.id == step.id } ?? 0, count: mapping.steps.count,
+                let index = mapping.steps.firstIndex { $0.id == step.id } ?? 0
+                StepRow(step: $step, index: index, count: mapping.steps.count, isLifted: drag?.id == step.id,
                         move: { move(step.id, by: $0) }, delete: { delete(step.id) },
+                        dragged: { dragStep(step.id, from: $0, to: $1) }, dropped: dropStep,
                         changeCommand: { pickCommand(replacing: step) })
+                    .offset(y: offset(of: step.id, at: index))
+                    .animation(drag?.id == step.id ? nil : .snappy(duration: 0.2), value: drag?.destination)
+                    // Outside the offset, so it's the row's own place and not where it's drawn during a drag.
+                    .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
+                        let frame = proxy.frame(in: .global)
+                        return frame.minY...max(frame.minY, frame.maxY)
+                    } action: { frames.rows[step.id] = $0 }
+                    .zIndex(drag?.id == step.id ? 1 : 0)
             }
-            .onMove { mapping.steps.move(fromOffsets: $0, toOffset: $1) }
-            // Titles where they fit; at the narrowest window the buttons keep only their symbols.
-            ViewThatFits(in: .horizontal) {
-                addButtons.labelStyle(.titleAndIcon)
-                addButtons.labelStyle(.iconOnly)
-            }
-            .buttonStyle(.glass)
+            addStep
             .sheet(item: pickerRequest) { request in
                 CommandPicker(request: request) { command in finishPicking(request, command) }
                     .environment(model)
@@ -256,20 +258,50 @@ struct StepsSection: View {
         }
     }
 
-    private var addButtons: some View {
-        HStack(spacing: 8) {
-            Button { add(.shortcut(Shortcut(keyCode: KeyCode.returnKey), times: 1)) } label: { Label("Shortcut", systemImage: "command") }
-                .help("Add a shortcut to press")
-            Button { pickCommand(replacing: nil) } label: { Label("Menu Command", systemImage: "filemenu.and.selection") }
-                .help("Add a command from an app's menus, picked by name")
-            Button { add(.delay(milliseconds: 250)) } label: { Label("Wait", systemImage: "timer") }
-                .help("Add a pause")
-            Button { add(.text("")) } label: { Label("Text", systemImage: "character.cursor.ibeam") }
-                .help("Add text to type")
-            Button { addSwitch() } label: { Label("Switch to App", systemImage: "macwindow") }
-                .help("Add a switch to another app")
-            Spacer(minLength: 0)
+    /// Says what the buttons are for: each one adds a step after the ones above, which is how a macro is built.
+    private var addStep: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "plus.circle.fill")
+                    .foregroundStyle(.tint)
+                Text(mapping.steps.isEmpty ? "Add the first step" : "Add another step")
+                    .fontWeight(.medium)
+                Text(mapping.steps.isEmpty ? "What should this mapping do?"
+                     : "Runs after step \(mapping.steps.count). Several steps make a macro.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            // One row where it fits, two in a narrow window: the names say what each button adds.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    addKeysButtons
+                    addOtherButtons
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) { addKeysButtons }
+                    HStack(spacing: 8) { addOtherButtons }
+                }
+            }
+            .labelStyle(.titleAndIcon)
+            .buttonStyle(.glass)
         }
+        .padding(.vertical, 4)
+    }
+
+    @ViewBuilder private var addKeysButtons: some View {
+        Button { add(.shortcut(Shortcut(keyCode: KeyCode.returnKey), times: 1)) } label: { Label("Shortcut", systemImage: "command") }
+            .help("Add a shortcut to press")
+        Button { pickCommand(replacing: nil) } label: { Label("Menu Command", systemImage: "filemenu.and.selection") }
+            .help("Add a command from an app's menus, picked by name")
+        Button { add(.delay(milliseconds: 250)) } label: { Label("Wait", systemImage: "timer") }
+            .help("Add a pause")
+    }
+
+    @ViewBuilder private var addOtherButtons: some View {
+        Button { add(.text("")) } label: { Label("Text", systemImage: "character.cursor.ibeam") }
+            .help("Add text to type")
+        Button { addSwitch() } label: { Label("Switch to App", systemImage: "macwindow") }
+            .help("Add a switch to another app")
     }
 
     private func add(_ action: Action) {
@@ -308,11 +340,66 @@ struct StepsSection: View {
         mapping.steps.removeAll { $0.id == stepID }
     }
 
+    // MARK: Dragging
+
+    /// The dragged row follows the pointer and the others make room; the steps change order once, on release.
+    private func dragStep(_ stepID: UUID, from start: CGFloat, to now: CGFloat) {
+        let rows = frames.ordered(mapping.steps)
+        guard let index = mapping.steps.firstIndex(where: { $0.id == stepID }), rows.indices.contains(index) else { return }
+        let top = rows[index].lowerBound
+        let grab = drag?.id == stepID ? drag!.grab : start - top
+        // From the row's place now, not where it was at the start: the form may have scrolled meanwhile.
+        let distance = min(rows[rows.count - 1].upperBound - rows[index].upperBound, max(rows[0].lowerBound - top, now - grab - top))
+        drag = StepDrag(id: stepID, grab: grab, distance: distance,
+                        destination: RowDrag.destination(of: index, movedBy: distance, rows: rows))
+    }
+
+    private func dropStep() {
+        guard let drag else { return }
+        withAnimation(.snappy(duration: 0.2)) {
+            if let index = mapping.steps.firstIndex(where: { $0.id == drag.id }), mapping.steps.indices.contains(drag.destination),
+               index != drag.destination {
+                mapping.steps.insert(mapping.steps.remove(at: index), at: drag.destination)
+            }
+            self.drag = nil
+        }
+    }
+
+    private func offset(of stepID: UUID, at index: Int) -> CGFloat {
+        guard let drag else { return 0 }
+        if drag.id == stepID { return drag.distance }
+        guard let dragged = mapping.steps.firstIndex(where: { $0.id == drag.id }) else { return 0 }
+        return RowDrag.shift(of: index, dragging: dragged, to: drag.destination, rows: frames.ordered(mapping.steps))
+    }
+
     private func move(_ stepID: UUID, by offset: Int) {
         guard let index = mapping.steps.firstIndex(where: { $0.id == stepID }) else { return }
         let target = index + offset
         guard mapping.steps.indices.contains(target) else { return }
         mapping.steps.swapAt(index, target)
+    }
+}
+
+/// A step being dragged to another place in the order.
+struct StepDrag: Equatable {
+    let id: UUID
+    /// How far below the row's top the pointer took hold of it.
+    let grab: CGFloat
+    /// How far the row is drawn from its place.
+    let distance: CGFloat
+    /// Its index if it were let go now.
+    let destination: Int
+}
+
+/// Where the step rows are. A plain class: scrolling moves them all the time, and only a drag needs to know.
+@MainActor
+final class StepFrames {
+    var rows: [UUID: ClosedRange<CGFloat>] = [:]
+
+    /// In the steps' order; empty when a row hasn't been laid out yet.
+    func ordered(_ steps: [Step]) -> [ClosedRange<CGFloat>] {
+        let known = steps.compactMap { rows[$0.id] }
+        return known.count == steps.count ? known : []
     }
 }
 

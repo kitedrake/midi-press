@@ -439,10 +439,12 @@ public struct Step: Identifiable, Hashable, Sendable, Codable {
     }
 
     /// "⌃B", "⌘S ×3", "Wait 200 ms", "Type “hello”", "Switch to Logic Pro", "Open Mixer"
-    public var summary: String {
+    public var summary: String { summary(waitsIn: .milliseconds) }
+
+    public func summary(waitsIn unit: WaitUnit) -> String {
         switch action {
         case .shortcut(let shortcut, let times): times > 1 ? "\(shortcut.display) ×\(times)" : shortcut.display
-        case .delay(let ms): "Wait \(ms) ms"
+        case .delay(let ms): "Wait \(unit.text(ms))"
         case .text(let text): "Type “\(text.count > 24 ? String(text.prefix(23)) + "…" : text)”"
         case .activate(let app): "Switch to \(app.name)"
         case .menuCommand(let command): command.title
@@ -489,8 +491,8 @@ public struct Mapping: Identifiable, Hashable, Sendable, Codable {
     }
 
     /// The steps as one line: "⌃B → Wait 200 ms → ↩"
-    public var stepsSummary: String {
-        steps.isEmpty ? "No steps" : steps.map(\.summary).joined(separator: " → ")
+    public func stepsSummary(waitsIn unit: WaitUnit = .milliseconds) -> String {
+        steps.isEmpty ? "No steps" : steps.map { $0.summary(waitsIn: unit) }.joined(separator: " → ")
     }
 }
 

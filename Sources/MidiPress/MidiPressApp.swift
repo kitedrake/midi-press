@@ -95,7 +95,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Listening starts with the app, not with the window (which a menu-bar-only setup may never show).
     func applicationDidFinishLaunching(_ notification: Notification) {
-        MainActor.assumeIsolated { AppModel.shared.start() }
+        MainActor.assumeIsolated {
+            AppModel.shared.start()
+            ClickAway.install()
+        }
     }
 
     /// Mappings keep working from the menu bar when the window is closed.

@@ -9,20 +9,19 @@ struct StepRow: View {
     @Binding var step: Step
     let index: Int
     let count: Int
+    /// This row is the one being dragged.
+    var isLifted = false
     let move: (Int) -> Void
     let delete: () -> Void
+    /// The handle being dragged, with the pointer's start and current heights in the window; and let go.
+    var dragged: (_ start: CGFloat, _ now: CGFloat) -> Void = { _, _ in }
+    var dropped: () -> Void = {}
     /// Opens the command picker for a Menu Command step.
     var changeCommand: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 10) {
-            Text("\(index + 1)")
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .frame(width: 16, alignment: .trailing)
-            Image(systemName: symbol)
-                .foregroundStyle(.secondary)
-                .frame(width: 20)
+            handle
             content
             Spacer(minLength: 4)
             Button { move(-1) } label: { Image(systemName: "chevron.up") }
@@ -36,12 +35,48 @@ struct StepRow: View {
                 .help("Remove this step")
         }
         .buttonStyle(.borderless)
+        .background {
+            if isLifted {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(.regularMaterial)
+                    .shadow(color: .black.opacity(0.3), radius: 7, y: 2)
+                    .padding(.horizontal, -6)
+                    .padding(.vertical, -5)
+            }
+        }
         .contextMenu {
             Button("Move Up") { move(-1) }.disabled(index == 0)
             Button("Move Down") { move(1) }.disabled(index == count - 1)
             Divider()
             Button("Remove", role: .destructive, action: delete)
         }
+    }
+
+    /// The grip, the number and the symbol: drag any of them to move the step.
+    private var handle: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "line.3.horizontal")
+                .foregroundStyle(isLifted ? .primary : .tertiary)
+                .opacity(count > 1 ? 1 : 0)
+            Text("\(index + 1)")
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .frame(width: 14, alignment: .trailing)
+            Image(systemName: symbol)
+                .foregroundStyle(.secondary)
+                .frame(width: 20)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .pointerStyle(count > 1 ? (isLifted ? .grabActive : .grabIdle) : nil)
+        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .global)
+            .onChanged { dragged($0.startLocation.y, $0.location.y) }
+            .onEnded { _ in dropped() }, isEnabled: count > 1)
+        .help(count > 1 ? "Drag to change the order" : "")
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Step \(index + 1) of \(count)")
+        .accessibilityAction(named: "Move Up") { move(-1) }
+        .accessibilityAction(named: "Move Down") { move(1) }
     }
 
     private var symbol: String {
@@ -66,8 +101,7 @@ struct StepRow: View {
             .help("How many times to press it")
         case .delay(let ms):
             Text("Wait")
-            NumberInput(value: Binding(get: { ms }, set: { step.action = .delay(milliseconds: $0) }), range: 0...600_000, step: 50)
-            Text("ms").foregroundStyle(.secondary)
+            WaitInput(milliseconds: Binding(get: { ms }, set: { step.action = .delay(milliseconds: $0) }), range: 0...600_000)
         case .text(let text):
             TextField("Text to type", text: Binding(get: { text }, set: { step.action = .text($0) }), prompt: Text("Text to type"))
                 .textFieldStyle(.roundedBorder)
@@ -282,5 +316,41 @@ struct NumberInput: View {
             Stepper("", value: $value, in: range, step: step)
                 .labelsHidden()
         }
+    }
+}
+
+extension WaitUnit {
+    /// One choice for the whole app, so waits can be compared at a glance.
+    static let storageKey = "waitUnit"
+}
+
+/// A wait, typed in milliseconds or seconds.
+struct WaitInput: View {
+    @Binding var milliseconds: Int
+    let range: ClosedRange<Int>
+    @AppStorage(WaitUnit.storageKey) private var unit = WaitUnit.milliseconds
+
+    var body: some View {
+        HStack(spacing: 2) {
+            TextField("Wait", value: Binding(get: { unit.value(of: milliseconds) },
+                                             set: { milliseconds = unit.milliseconds(from: $0, in: range) }),
+                      format: .number.grouping(.never).precision(.fractionLength(0...(unit == .seconds ? 3 : 0))))
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 72)
+                .textFieldStyle(.roundedBorder)
+                .id(unit)  // a new field per unit: a text field keeps the format it was made with
+            Stepper("Wait", value: $milliseconds, in: range, step: unit == .seconds ? 100 : 50)
+                .labelsHidden()
+        }
+        Picker("Unit", selection: $unit) {
+            Text("ms").tag(WaitUnit.milliseconds)
+            Text("seconds").tag(WaitUnit.seconds)
+        }
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .fixedSize()
+        .help("Show waits in milliseconds or seconds (for every Wait step)")
     }
 }

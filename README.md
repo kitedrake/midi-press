@@ -22,12 +22,13 @@ sends value 1 of CC 119 bringing Logic forward, pressing ⌃⌘B, waiting 400 ms
   **Only when it's in front** (otherwise the mapping does nothing, so the same pad can do different jobs in
   different apps), **Bring it to the front first** (optionally switching back afterwards), or **Send in the
   background** (keys go straight to the app; many apps ignore keys sent this way).
-- **Do**: steps run in order. **Shortcut** (click the field and press the keys, or pick a key and modifiers from
+- **Do**: steps run in order, and **Add another step** turns one shortcut into a macro. Drag a step by its handle to
+  change the order. The steps: **Shortcut** (click the field and press the keys, or pick a key and modifiers from
   the menu beside it; press it up to 99 times), **Menu Command** (pick a command by name from an app's menus; see
-  below), **Wait** (milliseconds), **Text** (typed character by character, whatever the keyboard layout), **Switch to
-  App** (opens it if needed). **Pause between steps** goes after each step
-  and between repeats; a Wait step sets that gap itself. **Run Now** (⌘R) tries a mapping; when its keys go to the
-  app in front you get three seconds to switch to it.
+  below), **Wait** (in milliseconds or seconds; the unit is one choice for all Wait steps), **Text** (typed
+  character by character, whatever the keyboard layout), **Switch to App** (opens it if needed). **Pause between
+  steps** goes after each step and between repeats; a Wait step sets that gap itself. **Run Now** (⌘R) tries a
+  mapping; when its keys go to the app in front you get three seconds to switch to it.
 - **Mappings › Stop Running Mappings** (⌘., also in the menu bar) stops the running mapping at its next step and
   drops the waiting ones. Mappings run one at a time, in the order they fired; more than 64 waiting are dropped.
 - **Mappings Active** (toolbar power button, ⇧⌘A, menu bar) pauses or resumes everything. MidiPress keeps working
@@ -207,6 +208,7 @@ made-up apps. One test opens a temporary Core MIDI source and port in the test p
 ```text
 Sources/MidiPressCore/      engine, no UI
   Model.swift               triggers, keys, targets, steps, mappings, setup (and their file format)
+  StepEditing.swift         wait units, and where a dragged step lands
   Matcher.swift             MIDI decoding (UMP and MIDI 1.0 bytes) and trigger matching
   MacroRunner.swift         runs steps one mapping at a time; the KeyOutput protocol
   SystemKeyOutput.swift     real key events (Quartz) and app activation; the Accessibility check

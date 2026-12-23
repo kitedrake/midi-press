@@ -44,6 +44,7 @@ struct MappingMenu: View {
 
 struct MappingRow: View {
     @Environment(AppModel.self) private var model
+    @AppStorage(WaitUnit.storageKey) private var waitUnit = WaitUnit.milliseconds
     let mapping: Mapping
 
     var body: some View {
@@ -60,7 +61,7 @@ struct MappingRow: View {
                     Text(model.learning == mapping.id ? "Listening…" : mapping.trigger.summary)
                         .foregroundStyle(model.learning == mapping.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     Text("→").foregroundStyle(.tertiary)
-                    Text(mapping.stepsSummary)
+                    Text(mapping.stepsSummary(waitsIn: waitUnit))
                         .foregroundStyle(.secondary)
                 }
                 .font(.caption)
