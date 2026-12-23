@@ -1,6 +1,7 @@
 {
   "schema": 1,
   "name": "MidiPress",
+  "group": "Kitedrake apps",
   "notes": [
     "Release build of MidiPress.app (ad-hoc signed), the engine tests, and a self-test that checks MIDI decoding, matching, the macro runner, saving and a Core MIDI round trip (no keys are pressed); then copies MidiPress.app into /Applications/omso.",
     "An ad-hoc signed build has to be allowed again under Accessibility after each install.",
